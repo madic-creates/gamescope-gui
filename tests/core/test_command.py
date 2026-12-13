@@ -106,13 +106,8 @@ def test_wrappers_without_command():
 
 
 def test_args_after_command_survive_exactly():
-    out = build(other="%command% --name 'a b' \"x\\\"y\"")
-    assert out == "gamescope -- %command% --name 'a b' 'x\"y'"
-    assert split_launch_options(out.split("-- ", 1)[1]).after_command == [
-        "--name",
-        "a b",
-        'x"y',
-    ]
+    src = "%command% --name 'a b' \"x\\\"y\""
+    assert build(other=src) == "gamescope -- " + src
 
 
 def test_existing_gamescope_detected():
@@ -153,3 +148,47 @@ def test_state_defaults_not_shared():
     a, b = State(), State()
     a.values["x"] = 1
     assert b.values == {}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "~/bin/w %command%",
+        "%command% && echo hi",
+        "w1 %command% -a 'b c' --x=\"d\"",
+        "env 'A B' %command%",
+    ],
+)
+def test_user_text_kept_verbatim(other):
+    assert build(other=other) == "gamescope -- " + other
+
+
+def test_gamescope_by_path_detected():
+    parts = split_launch_options("/usr/bin/gamescope -f -- %command%")
+    assert parts.gamescope_args == ["-f"]
+    assert build({"hdr_enabled": True}, other="/usr/bin/gamescope -f -- %command%") == (
+        "gamescope --hdr-enabled -- %command%"
+    )
+
+
+def test_gamescope_after_command_not_detected():
+    parts = split_launch_options("%command% --use gamescope")
+    assert parts.gamescope_args is None
+    assert parts.after_command == ["--use", "gamescope"]
+
+
+def test_parsed_gamescope_args_dropped_by_build():
+    out = build({"hdr_enabled": True}, other="gamescope -W 1920 -- %command%")
+    assert out == "gamescope --hdr-enabled -- %command%"
+
+
+def test_import_false_bool_inline():
+    known, _ = import_gamescope_args(OPTS, ["--fullscreen=false", "--borderless=1"])
+    assert "fullscreen" not in known
+
+
+def test_env_kept_verbatim():
+    assert build(other='MANGOHUD_CONFIG="fps, cpu" mangohud %command%') == (
+        'MANGOHUD_CONFIG="fps, cpu" gamescope -- mangohud %command%'
+    )
+    assert build(other="FOO=$HOME/x %command%") == "FOO=$HOME/x gamescope -- %command%"

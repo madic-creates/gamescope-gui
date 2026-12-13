@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 from collections.abc import Mapping
@@ -35,29 +36,78 @@ class LaunchParts:
     parse_error: str | None
 
 
-def split_launch_options(text: str) -> LaunchParts:
+def _scan(text: str) -> list[tuple[str, str]]:
+    """Split on unquoted whitespace; return (verbatim source, unquoted value) pairs."""
+    out: list[tuple[str, str]] = []
+    start: int | None = None
+    quote: str | None = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote is None and ch.isspace():
+            if start is not None:
+                out.append(_pair(text[start:i]))
+                start = None
+            i += 1
+            continue
+        if start is None:
+            start = i
+        if quote is None:
+            if ch in "'\"":
+                quote = ch
+            elif ch == "\\":
+                i += 1
+                if i >= len(text):
+                    raise ValueError("No escaped character")
+        elif ch == quote:
+            quote = None
+        elif ch == "\\" and quote == '"':
+            i += 1
+        i += 1
+    if quote is not None:
+        raise ValueError("No closing quotation")
+    if start is not None:
+        out.append(_pair(text[start:]))
+    return out
+
+
+def _pair(src: str) -> tuple[str, str]:
     try:
-        tokens = shlex.split(text)
+        return src, " ".join(shlex.split(src)) if src.strip() else src
+    except ValueError:
+        return src, src
+
+
+def split_launch_options(text: str) -> LaunchParts:
+    """Split user launch options. Env/wrapper/after items keep their original source text."""
+    try:
+        toks = _scan(text)
     except ValueError as exc:
         return LaunchParts([], [], [], None, text, str(exc))
     env: list[str] = []
-    while tokens and _ENV_RE.match(tokens[0]):
-        env.append(tokens.pop(0))
+    while toks and _ENV_RE.match(toks[0][0]):
+        env.append(toks.pop(0)[0])
+    cmd_idx = next((i for i, t in enumerate(toks) if t[0] == _COMMAND), len(toks))
+    gs_idx = next(
+        (i for i, t in enumerate(toks[:cmd_idx]) if os.path.basename(t[1]) == "gamescope"),
+        None,
+    )
     gamescope_args: list[str] | None = None
     leading: list[str] = []
-    if "gamescope" in tokens:
-        idx = tokens.index("gamescope")
-        leading, tokens = tokens[:idx], tokens[idx + 1 :]
-        if "--" in tokens:
-            sep = tokens.index("--")
-            gamescope_args, tokens = tokens[:sep], tokens[sep + 1 :]
+    if gs_idx is not None:
+        leading = [t[0] for t in toks[:gs_idx]]
+        rest = toks[gs_idx + 1 :]
+        sep = next((i for i, t in enumerate(rest) if t[0] == "--"), None)
+        if sep is None:
+            gamescope_args, toks = [t[1] for t in rest], []
         else:
-            gamescope_args, tokens = tokens, []
-    if _COMMAND in tokens:
-        idx = tokens.index(_COMMAND)
-        wrappers, after = tokens[:idx], tokens[idx + 1 :]
+            gamescope_args, toks = [t[1] for t in rest[:sep]], rest[sep + 1 :]
+    srcs = [t[0] for t in toks]
+    if _COMMAND in srcs:
+        idx = srcs.index(_COMMAND)
+        wrappers, after = srcs[:idx], srcs[idx + 1 :]
     else:
-        wrappers, after = tokens, []
+        wrappers, after = srcs, []
     return LaunchParts(env, leading + wrappers, after, gamescope_args, text, None)
 
 
@@ -89,12 +139,7 @@ def build_command(
     head = [*parts.env, "gamescope", *(shlex.quote(f) for f in flags), "--"]
     if parts.parse_error is not None:
         return " ".join([*head, parts.raw.strip()])
-    tail = [
-        *(shlex.quote(t) for t in parts.wrappers),
-        _COMMAND,
-        *(shlex.quote(t) for t in parts.after_command),
-    ]
-    head[: len(parts.env)] = [shlex.quote(t) for t in parts.env]
+    tail = [*parts.wrappers, _COMMAND, *parts.after_command]
     return " ".join([*head, *tail])
 
 
@@ -127,7 +172,8 @@ def import_gamescope_args(
             name, inline = arg.split("=", 1)
         opt = by_flag.get(name)
         if opt is not None and opt.type == "bool":
-            known[opt.id] = True
+            if inline is None or inline.lower() not in ("false", "0", "no", "off"):
+                known[opt.id] = True
             continue
         if opt is not None:
             if inline is None and i < len(args):
