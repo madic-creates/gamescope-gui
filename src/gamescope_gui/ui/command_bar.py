@@ -22,6 +22,7 @@ _SEVERITY_PREFIX = {"warning": "Warning: ", "info": "Note: "}
 
 class CommandBar(QWidget):
     reset_requested = Signal()
+    import_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -38,9 +39,17 @@ class CommandBar(QWidget):
             "Environment variables go in front of gamescope, wrappers like mangohud go "
             "right before %command%, and anything after %command% stays after it."
         )
+        self.import_button = QPushButton("Import")
+        self.import_button.setToolTip(
+            "These launch options already contain gamescope. Move its settings into the "
+            "form so you can edit them here."
+        )
+        self.import_button.clicked.connect(self.import_requested)
+        self.import_button.hide()
         other_row = QHBoxLayout()
         other_row.addWidget(QLabel("Other launch options:"))
         other_row.addWidget(self.other_launch_options, 1)
+        other_row.addWidget(self.import_button)
 
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
@@ -73,6 +82,9 @@ class CommandBar(QWidget):
         for issue in issues:
             self.issues.addItem(_SEVERITY_PREFIX.get(issue.severity, "") + issue.message)
         self.issues.setVisible(bool(issues))
+
+    def set_import_available(self, available: bool) -> None:
+        self.import_button.setVisible(available)
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self.preview.toPlainText())

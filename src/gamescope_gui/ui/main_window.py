@@ -1,31 +1,47 @@
-"""Main window: generated option form per category plus the command bar."""
+"""Main window: presets and categories, generated option form, explanations, command bar."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QObject, QSettings
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from gamescope_gui.core.checks import RECOMMENDED_VERSION, CheckContext, run_checks
-from gamescope_gui.core.command import build_command
-from gamescope_gui.core.detect import GamescopeInfo, inside_gamescope_session
+from gamescope_gui.core import profiles
+from gamescope_gui.core.checks import RECOMMENDED_VERSION, CheckContext, Issue, run_checks
+from gamescope_gui.core.command import build_command, import_gamescope_args, split_launch_options
+from gamescope_gui.core.detect import GamescopeInfo, SteamInstall, inside_gamescope_session
+from gamescope_gui.core.helpparse import HelpFlag
+from gamescope_gui.core.presets import Preset
+from gamescope_gui.core.presets import apply_preset as apply_preset_values
 from gamescope_gui.core.schema import CATEGORIES, Option
 from gamescope_gui.core.state import Monitor, State
 from gamescope_gui.ui.command_bar import CommandBar
-from gamescope_gui.ui.option_widgets import OptionWidget, make_option_widget
+from gamescope_gui.ui.explanation_panel import ExplanationPanel
+from gamescope_gui.ui.option_widgets import OptionWidget, UnknownFlagsSection, make_option_widget
+from gamescope_gui.ui.side_panel import SidePanel
 
 _SHOW_ADVANCED_KEY = "ui/show_advanced"
+_INSTALL_KEY = "ui/install"
+_STATE_KEY = "state/last"
+_INSTALL_NAMES = {SteamInstall.NATIVE: "Native", SteamInstall.FLATPAK: "Flatpak"}
+_BANNER_STYLE = "QLabel { border: 1px solid #e0a000; border-radius: 4px; padding: 6px; }"
 
 
 def _version_text(version: tuple[int, int, int] | None) -> str:
@@ -36,7 +52,7 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         options: list[Option],
-        presets: list[Any],
+        presets: list[Preset],
         infos: list[GamescopeInfo],
         monitor: Monitor | None,
         env: Mapping[str, str],
@@ -44,61 +60,100 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowTitle("gamescope-gui")
-        self.resize(1000, 800)
+        self.resize(1200, 900)
         self._options = options
-        self._presets = presets  # TODO(Task 10): preset list in the side panel.
+        self._presets = {p.id: p for p in presets}
+        self._infos = infos
         self._monitor = monitor
         self._settings = settings
-        # TODO(Task 10): install selector when several infos exist; first one wins for now.
-        self._info = infos[0] if infos and infos[0].available else None
-        self._flags = self._info.flags if self._info else None
-        self._context = CheckContext(
-            monitor=monitor,
-            inside_gamescope=inside_gamescope_session(env),
-            version=self._info.version if self._info else None,
-        )
+        self._inside_gamescope = inside_gamescope_session(env)
+        self._info: GamescopeInfo | None = None
+        self._flags = None
+        self._context = CheckContext(monitor, self._inside_gamescope, None)
+        self._context_issues: list[Issue] = []
+        self._issues: list[Issue] = []
         self._state = State()
         self._widgets: dict[str, OptionWidget] = {}
-        self._groups: list[QGroupBox] = []
+        self._groups: dict[str, QGroupBox] = {}
+
+        self.explanation = ExplanationPanel()
+        self.side_panel = SidePanel(presets)
+        self.side_panel.preset_clicked.connect(self.apply_preset)
+        self.side_panel.preset_hovered.connect(
+            lambda pid: self.explanation.show_preset(self._presets[pid])
+        )
+        self.side_panel.category_clicked.connect(self._scroll_to_category)
 
         self.advanced_toggle = QCheckBox("Show advanced options")
         self.advanced_toggle.toggled.connect(self.show_advanced)
+        self.install_selector = QComboBox()
+        self.install_selector.setToolTip(
+            "Native and Flatpak Steam use different gamescope builds. Pick the Steam you "
+            "launch your games from."
+        )
+        for info in infos:
+            self.install_selector.addItem(_INSTALL_NAMES[info.install], info.install.value)
+        install_box = QWidget()
+        install_row = QHBoxLayout(install_box)
+        install_row.setContentsMargins(0, 0, 0, 0)
+        install_row.addWidget(QLabel("Steam installation:"))
+        install_row.addWidget(self.install_selector)
+        install_box.setVisible(len(infos) > 1)
         header = QHBoxLayout()
-        title = QLabel("<b>gamescope-gui</b>")
-        header.addWidget(title)
+        header.addWidget(QLabel("<b>gamescope-gui</b>"))
         header.addStretch(1)
+        header.addWidget(install_box)
         header.addWidget(self.advanced_toggle)
 
         self.banner = QLabel()
         self.banner.setWordWrap(True)
-        if self._info is None:
-            self.banner.setText(
-                "gamescope not found; showing all options for version "
-                f"{_version_text(RECOMMENDED_VERSION)}."
-            )
-        self.banner.setVisible(bool(self.banner.text()))
+        self.banner.setStyleSheet(_BANNER_STYLE)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self._build_form())
+        self.monitor_button = QPushButton(
+            f"Use my monitor ({monitor.width} x {monitor.height})" if monitor else "Use my monitor"
+        )
+        self.monitor_button.setToolTip("Set the output resolution to your monitor's resolution")
+        self.monitor_button.clicked.connect(self._use_monitor)
+        self.monitor_button.setVisible(monitor is not None)
+        self.unknown_section = UnknownFlagsSection()
+        self.unknown_section.changed.connect(self._unknown_changed)
+
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setWidget(self._build_form())
+        self.side_panel.set_categories(self._groups)
 
         self.command_bar = CommandBar()
         self.command_bar.other_launch_options.textChanged.connect(self._other_changed)
         self.command_bar.reset_requested.connect(lambda: self.set_state(State()))
+        self.command_bar.import_requested.connect(self._import_from_launch_options)
 
+        right = QVBoxLayout()
+        right.addWidget(self._scroll, 1)
+        right.addWidget(self.explanation)
+        body = QHBoxLayout()
+        body.addWidget(self.side_panel)
+        body.addLayout(right, 1)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.addLayout(header)
         layout.addWidget(self.banner)
-        layout.addWidget(scroll, 1)
+        layout.addLayout(body, 1)
         layout.addWidget(self.command_bar)
         self.setCentralWidget(central)
+        self._build_profiles_menu()
 
+        self.install_selector.currentIndexChanged.connect(self._select_install)
+        saved_install = settings.value(_INSTALL_KEY, "", str) if settings else ""
+        index = self.install_selector.findData(saved_install)
+        self.install_selector.setCurrentIndex(max(index, 0))
+        self._select_install(self.install_selector.currentIndex())
         advanced = bool(settings.value(_SHOW_ADVANCED_KEY, False, bool)) if settings else False
         self.advanced_toggle.setChecked(advanced)
         self.show_advanced(advanced)
-        self._refresh()
+        self.set_state(self._saved_state() or State())
 
+    # Building.
     def _build_form(self) -> QWidget:
         form = QWidget()
         layout = QVBoxLayout(form)
@@ -108,26 +163,36 @@ class MainWindow(QMainWindow):
                 continue
             group = QGroupBox(category)
             group_layout = QVBoxLayout(group)
+            if category == "Resolution":
+                group_layout.addWidget(self.monitor_button)
             for option in members:
-                widget = self._make_widget(option)
-                group_layout.addWidget(widget)
-            self._groups.append(group)
+                group_layout.addWidget(self._make_widget(option))
+            self._groups[category] = group
             layout.addWidget(group)
+        layout.addWidget(self.unknown_section)
         layout.addStretch(1)
         return form
 
     def _make_widget(self, option: Option) -> OptionWidget:
         widget = make_option_widget(option)
-        if self._flags is not None and option.flag not in self._flags:
-            version = self._info.version if self._info else None
-            reason = "Not available in your gamescope version"
-            widget.set_available(False, f"{reason} {_version_text(version)}" if version else reason)
         suggestion = self._suggestion(option)
         if suggestion is not None:
             widget.set_suggestion(suggestion)
         widget.value_changed.connect(self._value_changed)
+        # Hovering the row or focusing its editor shows the explanation.
+        widget.installEventFilter(self)
+        for child in widget.findChildren(QWidget):
+            child.installEventFilter(self)
         self._widgets[option.id] = widget
         return widget
+
+    def _build_profiles_menu(self) -> None:
+        menu = self.menuBar().addMenu("Profiles")
+        menu.addAction("Save as...", self._ask_save_profile)
+        load_menu = menu.addMenu("Load")
+        delete_menu = menu.addMenu("Delete")
+        load_menu.aboutToShow.connect(lambda: self._fill_profiles(load_menu, self._ask_load))
+        delete_menu.aboutToShow.connect(lambda: self._fill_profiles(delete_menu, self._ask_delete))
 
     def _suggestion(self, option: Option) -> int | None:
         if self._monitor is None or option.detect_default is None:
@@ -151,15 +216,35 @@ class MainWindow(QMainWindow):
             widget.blockSignals(True)
             widget.set_value(state.values.get(option_id))
             widget.blockSignals(False)
-        # Keep only what the widgets accepted, so the form and the state never disagree.
-        self._state.values = {
-            oid: w.value() for oid, w in self._widgets.items() if w.value() is not None
-        }
+            widget.set_overridden(False)
+        # Widgets decide what their value is; ids without a widget (e.g. options that were
+        # removed from the schema) stay in the state so nothing is lost silently.
+        values = {k: v for k, v in state.values.items() if k not in self._widgets}
+        values.update({k: w.value() for k, w in self._widgets.items() if w.value() is not None})
+        self._state.values = values
         line = self.command_bar.other_launch_options
         line.blockSignals(True)
         line.setText(state.other_launch_options)
         line.blockSignals(False)
+        self._rebuild_unknown_section()
         self._refresh()
+
+    def apply_preset(self, preset_id: str) -> None:
+        preset = self._presets[preset_id]
+        state, overridden = apply_preset_values(self._state, preset, self._monitor)
+        self.set_state(state)
+        for option_id in overridden:
+            if option_id in self._widgets:
+                self._widgets[option_id].set_overridden(True)
+        self.explanation.show_preset(preset)
+
+    def selected_install(self) -> SteamInstall | None:
+        if not self._infos:
+            return None
+        return self._infos[max(self.install_selector.currentIndex(), 0)].install
+
+    def issues(self) -> list[Issue]:
+        return list(self._issues)
 
     def command_text(self) -> str:
         return build_command(self._options, self._state, self._flags, prefer_short=True)
@@ -170,10 +255,92 @@ class MainWindow(QMainWindow):
             return
         for widget in self._widgets.values():
             widget.setVisible(show or widget.option.level != "advanced")
-        for group in self._groups:
-            group.setVisible(any(not w.isHidden() for w in group.findChildren(OptionWidget)))
+        for name, group in self._groups.items():
+            visible = any(not w.isHidden() for w in group.findChildren(OptionWidget))
+            group.setVisible(visible)
+            self.side_panel.set_category_visible(name, visible)
+        self.unknown_section.setVisible(show and bool(self.unknown_section.flags()))
         if self._settings is not None:
             self._settings.setValue(_SHOW_ADVANCED_KEY, show)
+
+    def save_profile(self, name: str) -> None:
+        profiles.save_profile(name, self.state())
+
+    def load_profile(self, name: str) -> None:
+        self.set_state(profiles.load_profile(name))
+
+    def delete_profile(self, name: str) -> None:
+        profiles.delete_profile(name)
+
+    # Install selection, availability and banners.
+    def _select_install(self, index: int) -> None:
+        selected = self._infos[index] if self._infos and index >= 0 else None
+        self._info = selected if selected is not None and selected.available else None
+        self._flags = self._info.flags if self._info else None
+        version = self._info.version if self._info else None
+        self._context = CheckContext(self._monitor, self._inside_gamescope, version)
+        for widget in self._widgets.values():
+            available = self._flags is None or widget.option.flag in self._flags
+            reason = "Not available in your gamescope version"
+            widget.set_available(
+                available, f"{reason} {_version_text(version)}" if version else reason
+            )
+        # Issues that depend only on the system (old version, nesting) go in the banner.
+        self._context_issues = run_checks(self._options, State(), self._context)
+        self._update_banner(selected)
+        if self._settings is not None and selected is not None:
+            self._settings.setValue(_INSTALL_KEY, selected.install.value)
+        self._rebuild_unknown_section()
+        self._refresh()
+
+    def _update_banner(self, selected: GamescopeInfo | None) -> None:
+        lines = []
+        if self._info is None:
+            lines.append(
+                "gamescope not found; showing all options for version "
+                f"{_version_text(RECOMMENDED_VERSION)}."
+            )
+            if selected is not None and selected.hint:
+                if selected.install is SteamInstall.FLATPAK:
+                    lines.append(
+                        "Flatpak Steam needs its own gamescope extension. Install it with: "
+                        f"{selected.hint}"
+                    )
+                else:
+                    lines.append(selected.hint)
+        lines.extend(issue.message for issue in self._context_issues)
+        self.banner.setText("\n".join(lines))
+        self.banner.setVisible(bool(lines))
+
+    # Unknown options.
+    def _unknown_help_flags(self) -> list[HelpFlag]:
+        if self._flags is None:
+            return []
+        known = {o.flag for o in self._options} | {"--help"}
+        unknown: dict[str, HelpFlag] = {}
+        for flag in self._flags.values():
+            if flag.long not in known and not known.intersection(flag.aliases):
+                unknown[flag.long] = flag
+        return list(unknown.values())
+
+    def _rebuild_unknown_section(self) -> None:
+        rows = self._unknown_help_flags()
+        listed = {f.long for f in rows}
+        # Extra flags from an import or a profile get a row too, so they can be edited.
+        rows += [
+            HelpFlag(flag, None, (), "Not listed in your gamescope's help; added from an import.")
+            for flag in self._state.extra_flags
+            if flag not in listed
+        ]
+        section = self.unknown_section
+        section.blockSignals(True)
+        section.set_flags(rows, self._state.extra_flags)
+        section.blockSignals(False)
+        section.setVisible(self.advanced_toggle.isChecked() and bool(rows))
+
+    def _unknown_changed(self) -> None:
+        self._state.extra_flags = self.unknown_section.values()
+        self._refresh()
 
     # Slots.
     def _value_changed(self, option_id: str, value: Any) -> None:
@@ -181,12 +348,95 @@ class MainWindow(QMainWindow):
             self._state.values.pop(option_id, None)
         else:
             self._state.values[option_id] = value
+        self._widgets[option_id].set_overridden(False)
         self._refresh()
 
     def _other_changed(self, text: str) -> None:
         self._state.other_launch_options = text
         self._refresh()
 
+    def _use_monitor(self) -> None:
+        if self._monitor is not None:
+            self._widgets["output_width"].set_value(self._monitor.width)
+            self._widgets["output_height"].set_value(self._monitor.height)
+
+    def _import_from_launch_options(self) -> None:
+        parts = split_launch_options(self._state.other_launch_options)
+        if parts.gamescope_args is None:
+            return
+        known, unknown = import_gamescope_args(self._options, parts.gamescope_args)
+        state = self.state()
+        state.values.update(known)
+        state.extra_flags.update(unknown)
+        rest = [*parts.env, *parts.wrappers]
+        has_rest = rest or parts.after_command
+        state.other_launch_options = (
+            " ".join([*rest, "%command%", *parts.after_command]) if has_rest else ""
+        )
+        self.set_state(state)
+
+    def _scroll_to_category(self, name: str) -> None:
+        group = self._groups.get(name)
+        if group is not None:
+            self._scroll.verticalScrollBar().setValue(group.y())
+
     def _refresh(self) -> None:
+        self._issues = run_checks(self._options, self._state, self._context)
         self.command_bar.set_command(self.command_text())
-        self.command_bar.set_issues(run_checks(self._options, self._state, self._context))
+        self.command_bar.set_issues([i for i in self._issues if i not in self._context_issues])
+        for option_id, widget in self._widgets.items():
+            widget.set_issues([i.message for i in self._issues if option_id in i.option_ids])
+        parts = split_launch_options(self._state.other_launch_options)
+        self.command_bar.set_import_available(parts.gamescope_args is not None)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Enter, QEvent.Type.FocusIn):
+            node: QObject | None = watched
+            while node is not None and not isinstance(node, OptionWidget):
+                node = node.parent()
+            if node is not None:
+                self.explanation.show_option(node.option)
+        return super().eventFilter(watched, event)
+
+    # Persistence.
+    def _saved_state(self) -> State | None:
+        if self._settings is None:
+            return None
+        try:
+            data = json.loads(self._settings.value(_STATE_KEY, "", str) or "null")
+            return State.from_dict(data) if isinstance(data, dict) else None
+        except (ValueError, TypeError, AttributeError):
+            return None
+
+    def closeEvent(self, event) -> None:
+        if self._settings is not None:
+            self._settings.setValue(_STATE_KEY, json.dumps(self._state.to_dict()))
+        super().closeEvent(event)
+
+    # Profiles menu.
+    def _fill_profiles(self, menu: QMenu, handler) -> None:
+        menu.clear()
+        names = profiles.list_profiles()
+        for name in names:
+            menu.addAction(name, lambda n=name: handler(n))
+        if not names:
+            menu.addAction("(no saved profiles)").setEnabled(False)
+
+    def _ask_save_profile(self) -> None:
+        name, ok = QInputDialog.getText(self, "Save profile", "Profile name (e.g. a game):")
+        if ok and name.strip():
+            self._profile_action("save", lambda: self.save_profile(name.strip()))
+
+    def _ask_load(self, name: str) -> None:
+        self._profile_action("load", lambda: self.load_profile(name))
+
+    def _ask_delete(self, name: str) -> None:
+        answer = QMessageBox.question(self, "Delete profile", f"Delete the profile '{name}'?")
+        if answer == QMessageBox.StandardButton.Yes:
+            self._profile_action("delete", lambda: self.delete_profile(name))
+
+    def _profile_action(self, verb: str, action) -> None:
+        try:
+            action()
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Profiles", f"Could not {verb} the profile: {exc}")

@@ -1,0 +1,270 @@
+"""UI tests for presets, explanations, warnings, installs, import and persistence."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtWidgets import QCheckBox, QLabel
+
+from gamescope_gui import __main__ as app_main
+from gamescope_gui.core import profiles
+from gamescope_gui.core.detect import FLATPAK_EXTENSION_INSTALL, GamescopeInfo, SteamInstall
+from gamescope_gui.core.helpparse import HelpFlag, parse_help
+from gamescope_gui.core.presets import load_presets
+from gamescope_gui.core.schema import load_options
+from gamescope_gui.core.state import Monitor, State
+from gamescope_gui.ui.main_window import MainWindow
+
+FIXTURE = (Path(__file__).parent.parent / "fixtures" / "help-3.17.0.txt").read_text()
+MONITOR = Monitor(2560, 1440, 144)
+
+
+@pytest.fixture(scope="module")
+def options():
+    return load_options()
+
+
+@pytest.fixture(scope="module")
+def presets(options):
+    return load_presets(options)
+
+
+def make_info(install=SteamInstall.NATIVE, flags=None, version=(3, 17, 0)):
+    flags = parse_help(FIXTURE) if flags is None else flags
+    return GamescopeInfo(install, True, version, flags, None)
+
+
+@pytest.fixture
+def make_window(qtbot, options, presets):
+    def make(infos=None, env=None, settings=None, monitor=MONITOR):
+        infos = [make_info()] if infos is None else infos
+        win = MainWindow(options, presets, infos, monitor, env or {}, settings)
+        qtbot.addWidget(win)
+        win.show()
+        return win
+
+    return make
+
+
+@pytest.fixture
+def window(make_window):
+    return make_window()
+
+
+def click_preset(qtbot, window, preset_id):
+    view = window.side_panel.presets
+    item = next(
+        view.item(i)
+        for i in range(view.count())
+        if view.item(i).data(Qt.ItemDataRole.UserRole) == preset_id
+    )
+    rect = view.visualItemRect(item)
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+
+
+def test_preset_fills_form(qtbot, window):
+    click_preset(qtbot, window, "fsr")
+    assert window.option_widget("filter").value() == "fsr"
+    assert window.option_widget("output_width").value() == 2560
+    assert window.option_widget("output_height").value() == 1440
+    assert "-F fsr" in window.command_text()
+    assert window.option_widget("filter").property("overridden") is not True
+    assert "AMD FSR" in window.explanation.text()
+
+    click_preset(qtbot, window, "nis")
+    assert window.option_widget("filter").value() == "nis"
+    assert window.option_widget("filter").property("overridden") is True
+    assert window.option_widget("nested_width").property("overridden") is True
+    assert window.option_widget("output_width").property("overridden") is not True
+
+
+def test_explanation_on_focus(qtbot, window, options):
+    option = next(o for o in options if o.id == "filter")
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+    window.option_widget("filter").editor.setFocus()
+
+    def shown():
+        text = window.explanation.text()
+        assert option.label in text
+        assert option.explanation.split()[0] in text
+        assert "When to use" in text
+        assert option.when_to_use[:30] in text
+        for warning in option.warnings:
+            assert warning[:30] in text
+
+    qtbot.waitUntil(shown)
+
+
+def test_issues_shown(window):
+    window.set_state(
+        State(
+            values={
+                "output_width": 1920,
+                "output_height": 1080,
+                "nested_width": 1920,
+                "nested_height": 1080,
+                "filter": "fsr",
+            }
+        )
+    )
+    issue = next(i for i in window.issues() if "filter" in i.option_ids)
+    listed = [
+        window.command_bar.issues.item(i).text() for i in range(window.command_bar.issues.count())
+    ]
+    assert any(issue.message in text for text in listed)
+    marker = window.option_widget("filter").issue_marker
+    assert marker.isVisible()
+    assert issue.message in marker.toolTip()
+    assert not window.option_widget("fullscreen").issue_marker.isVisible()
+
+
+def test_install_selector(make_window):
+    flatpak_flags = dict(parse_help(FIXTURE))
+    del flatpak_flags["--hdr-enabled"]
+    infos = [
+        make_info(SteamInstall.NATIVE),
+        make_info(SteamInstall.FLATPAK, flatpak_flags, (3, 16, 1)),
+    ]
+    win = make_window(infos)
+    assert win.install_selector.isVisible()
+    assert win.selected_install() is SteamInstall.NATIVE
+    assert win.option_widget("hdr_enabled").isEnabled()
+    win.option_widget("hdr_enabled").set_value(True)
+
+    win.install_selector.setCurrentIndex(1)
+    assert win.selected_install() is SteamInstall.FLATPAK
+    assert not win.option_widget("hdr_enabled").isEnabled()
+    assert "3.16.1" in win.option_widget("hdr_enabled").toolTip()
+    assert "--hdr-enabled" not in win.command_text()
+    assert win.state().values["hdr_enabled"] is True  # kept, just not emitted
+    assert "3.17" in win.banner.text()
+
+    win.install_selector.setCurrentIndex(0)
+    assert win.option_widget("hdr_enabled").isEnabled()
+    assert "--hdr-enabled" in win.command_text()
+
+    single = make_window([make_info()])
+    assert not single.install_selector.isVisible()
+    assert single.selected_install() is SteamInstall.NATIVE
+
+
+def test_banners(make_window):
+    missing = GamescopeInfo(SteamInstall.NATIVE, False, None, None, "Install it.")
+    win = make_window([missing])
+    assert win.banner.isVisible()
+    assert "gamescope not found" in win.banner.text()
+
+    no_ext = GamescopeInfo(SteamInstall.FLATPAK, False, None, None, FLATPAK_EXTENSION_INSTALL)
+    win = make_window([no_ext])
+    assert FLATPAK_EXTENSION_INSTALL in win.banner.text()
+
+    win = make_window(env={"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0"})
+    assert "nest" in win.banner.text().lower()
+
+    old = make_window([make_info(version=(3, 16, 1))])
+    assert "3.17" in old.banner.text()
+    listed = [old.command_bar.issues.item(i).text() for i in range(old.command_bar.issues.count())]
+    assert not any("3.17" in text for text in listed)  # shown once, in the banner
+
+    ok = make_window()
+    assert not ok.banner.isVisible()
+
+
+def test_import_offer(qtbot, window):
+    assert not window.command_bar.import_button.isVisible()
+    window.command_bar.other_launch_options.setText(
+        "PROTON_LOG=1 gamescope -W 1920 --new-thing 3 -- mangohud %command% -dx11"
+    )
+    assert window.command_bar.import_button.isVisible()
+    qtbot.mouseClick(window.command_bar.import_button, Qt.MouseButton.LeftButton)
+    assert window.option_widget("output_width").value() == 1920
+    assert window.state().extra_flags == {"--new-thing": "3"}
+    assert window.command_bar.other_launch_options.text() == (
+        "PROTON_LOG=1 mangohud %command% -dx11"
+    )
+    assert not window.command_bar.import_button.isVisible()
+    assert window.command_text() == (
+        "PROTON_LOG=1 gamescope -W 1920 --new-thing 3 -- mangohud %command% -dx11"
+    )
+
+
+def test_import_plain(qtbot, window):
+    window.command_bar.other_launch_options.setText("gamescope -W 1920 -- %command%")
+    qtbot.mouseClick(window.command_bar.import_button, Qt.MouseButton.LeftButton)
+    assert window.option_widget("output_width").value() == 1920
+    assert window.command_bar.other_launch_options.text() == ""
+
+
+def test_unknown_options_section(make_window):
+    flags = dict(parse_help(FIXTURE))
+    flags["--new-flag"] = HelpFlag("--new-flag", None, (), "Does something brand new")
+    win = make_window([make_info(flags=flags)])
+    section = win.unknown_section
+    assert not section.isVisible()
+    win.show_advanced(True)
+    assert section.isVisible()
+    texts = [w.text() for w in section.findChildren(QLabel) + section.findChildren(QCheckBox)]
+    assert any("--new-flag" in t for t in texts)
+    assert any("Does something brand new" in t for t in texts)
+    section.editor("--new-flag").setText("5")
+    assert win.state().extra_flags == {"--new-flag": "5"}
+    assert "--new-flag 5" in win.command_text()
+    section.editor("--new-flag").setText("")
+    assert win.state().extra_flags == {}
+
+
+def test_set_state_keeps_unknown_ids(window):
+    state = State(values={"output_width": 1920, "gone_option": 3})
+    window.set_state(state)
+    assert window.state().values == {"output_width": 1920, "gone_option": 3}
+    assert window.command_text() == "gamescope -W 1920 -- %command%"
+
+
+def test_use_my_monitor(qtbot, window):
+    qtbot.mouseClick(window.monitor_button, Qt.MouseButton.LeftButton)
+    assert window.state().values == {"output_width": 2560, "output_height": 1440}
+
+
+def test_state_restored(make_window, tmp_path):
+    path = str(tmp_path / "settings.ini")
+    settings = QSettings(path, QSettings.Format.IniFormat)
+    win = make_window(settings=settings)
+    state = State(
+        values={"output_width": 1920, "output_height": 1080, "filter": "fsr"},
+        extra_flags={"--foo": "1"},
+        other_launch_options="mangohud %command%",
+    )
+    win.set_state(state)
+    win.close()
+    settings.sync()
+
+    again = make_window(settings=QSettings(path, QSettings.Format.IniFormat))
+    assert again.state() == state
+    assert again.option_widget("filter").value() == "fsr"
+
+
+def test_profiles(window, tmp_path, monkeypatch):
+    monkeypatch.setattr(profiles, "profiles_dir", lambda: tmp_path)
+    state = State(values={"output_width": 1920, "output_height": 1080}, extra_flags={"--x": ""})
+    window.set_state(state)
+    window.save_profile("Test")
+    assert profiles.list_profiles() == ["Test"]
+    window.set_state(State())
+    assert window.state() == State()
+    window.load_profile("Test")
+    assert window.state() == state
+    assert window.option_widget("output_width").value() == 1920
+    window.delete_profile("Test")
+    assert profiles.list_profiles() == []
+
+
+def test_startup_path(qtbot, monkeypatch):
+    """main() builds the window through create_window; it must load presets for real."""
+    monkeypatch.setattr(app_main, "detect_installs", lambda: [SteamInstall.NATIVE])
+    monkeypatch.setattr(app_main, "probe_gamescope", lambda install: make_info(install))
+    win = app_main.create_window(settings=None, env={})
+    qtbot.addWidget(win)
+    assert win.side_panel.presets.count() > 0

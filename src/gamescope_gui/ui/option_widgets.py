@@ -5,19 +5,25 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QSpinBox,
+    QStyle,
     QToolButton,
+    QVBoxLayout,
     QWidget,
 )
 
+from gamescope_gui.core.helpparse import HelpFlag
 from gamescope_gui.core.schema import Option
 
 NOT_SET = "not set"
@@ -42,8 +48,13 @@ class OptionWidget(QWidget):
         self.clear_button.setText("Clear")
         self.clear_button.setToolTip("Remove this option from the command")
         self.clear_button.clicked.connect(lambda: self.set_value(None))
+        self.issue_marker = QLabel()
+        icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning)
+        self.issue_marker.setPixmap(icon.pixmap(16, 16))
+        self.issue_marker.hide()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.issue_marker)
         layout.addWidget(self.label)
         layout.addWidget(self.editor, 1)
         self._add_extra_buttons(layout)
@@ -76,6 +87,19 @@ class OptionWidget(QWidget):
     def set_suggestion(self, value: Any | None) -> None:
         self._suggestion = value
         self._show_suggestion()
+
+    def set_issues(self, messages: list[str]) -> None:
+        """Show a warning marker next to the label with the messages as its tooltip."""
+        self.issue_marker.setToolTip("\n\n".join(messages))
+        self.issue_marker.setVisible(bool(messages))
+
+    def set_overridden(self, overridden: bool) -> None:
+        """Highlight a value that a later preset replaced."""
+        self.setProperty("overridden", overridden)
+        self.label.setStyleSheet(
+            "QLabel { border-left: 3px solid #e0a000; padding-left: 4px; }" if overridden else ""
+        )
+        self.label.setToolTip("A later preset changed this value." if overridden else "")
 
     # Subclass hooks.
     def _make_editor(self) -> QWidget:
@@ -292,3 +316,64 @@ _WIDGETS: dict[str, type[OptionWidget]] = {
 
 def make_option_widget(option: Option) -> OptionWidget:
     return _WIDGETS[option.type](option)
+
+
+class UnknownFlagsSection(QGroupBox):
+    """Flags the installed gamescope offers that the app does not know yet: flag, raw help
+    text and a free value field. A non-empty field, or a ticked box, adds the flag."""
+
+    changed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("Unknown options", parent)
+        self._rows: dict[str, tuple[QCheckBox, QLineEdit]] = {}
+        layout = QVBoxLayout(self)
+        intro = QLabel(
+            "Your gamescope offers these options, but this app does not know them yet. "
+            "Only the gamescope help text is available. Tick an option to add it, and "
+            "type a value if it needs one."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self._grid = QGridLayout()
+        layout.addLayout(self._grid)
+
+    def flags(self) -> list[str]:
+        return list(self._rows)
+
+    def editor(self, flag: str) -> QLineEdit:
+        return self._rows[flag][1]
+
+    def set_flags(self, flags: list[HelpFlag], values: dict[str, str]) -> None:
+        """Rebuild the rows for `flags`, filled from `values` (extra flags of the state)."""
+        while self._grid.count():
+            item = self._grid.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self._rows.clear()
+        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        for row, flag in enumerate(flags):
+            box = QCheckBox(flag.long if not flag.short else f"{flag.long} ({flag.short})")
+            box.setFont(mono)
+            edit = QLineEdit()
+            edit.setPlaceholderText("value (leave empty for an on/off option)")
+            help_text = QLabel(flag.text or "(no help text)")
+            help_text.setWordWrap(True)
+            self._grid.addWidget(box, row * 2, 0)
+            self._grid.addWidget(edit, row * 2, 1)
+            self._grid.addWidget(help_text, row * 2 + 1, 0, 1, 2)
+            self._rows[flag.long] = (box, edit)
+            if flag.long in values:
+                edit.setText(values[flag.long])
+                box.setChecked(True)
+            # Typing a value ticks the box, clearing it unticks; tick alone for on/off flags.
+            edit.textChanged.connect(lambda text, b=box: b.setChecked(bool(text)))
+            edit.textChanged.connect(self.changed)
+            box.toggled.connect(self.changed)
+
+    def values(self) -> dict[str, str]:
+        return {
+            flag: edit.text()
+            for flag, (box, edit) in self._rows.items()
+            if box.isChecked() or edit.text()
+        }
