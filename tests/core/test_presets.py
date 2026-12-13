@@ -85,3 +85,28 @@ def test_missing_id_and_duplicate_rejected(tmp_path):
 def test_width_without_height_rejected(tmp_path):
     with pytest.raises(SchemaError, match="together"):
         _load(tmp_path, "- {id: x, name: X, description: d, values: {output_width: 100}}")
+
+
+def _applied(pid, monitor=MON):
+    return apply_preset(State(), PRESETS[pid], monitor)[0].values
+
+
+def test_hdr_values():
+    assert _applied("hdr") == {"hdr_enabled": True}
+
+
+def test_borderless_fullscreen_values():
+    assert _applied("borderless_fullscreen") == {
+        "borderless": True, "output_width": 2560, "output_height": 1440,
+    }  # fmt: skip
+
+
+def test_integer_values():
+    assert _applied("integer") == {"scaler": "integer", "filter": "pixel"}
+
+
+def test_fix_resolution_values():
+    assert _applied("fix_resolution") == {
+        "output_width": 2560, "output_height": 1440,
+        "nested_width": 2560, "nested_height": 1440, "nested_refresh": 144,
+    }  # fmt: skip
