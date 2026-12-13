@@ -1,6 +1,7 @@
 # gamescope-gui: Design
 
 Date: 2026-12-13
+
 Status: approved
 
 ## Intent

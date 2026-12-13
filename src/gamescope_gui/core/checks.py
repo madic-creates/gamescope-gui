@@ -88,10 +88,15 @@ def _requires(options, state, ctx):
         for req in opt.requires:
             if _is_set(state, req):
                 continue
-            extra = " Gamescope will not start like this." if req in (
-                "output_height",
-                "nested_height",
-            ) else ""
+            extra = (
+                " Gamescope will not start like this."
+                if req
+                in (
+                    "output_height",
+                    "nested_height",
+                )
+                else ""
+            )
             issues.append(
                 Issue(
                     "warning",

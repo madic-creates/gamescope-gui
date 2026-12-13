@@ -100,13 +100,11 @@ def test_env_and_wrappers():
 
 
 def test_wrappers_without_command():
-    assert build({"fullscreen": True}, other="mangohud") == (
-        "gamescope -f -- mangohud %command%"
-    )
+    assert build({"fullscreen": True}, other="mangohud") == ("gamescope -f -- mangohud %command%")
 
 
 def test_args_after_command_survive_exactly():
-    src = "%command% --name 'a b' \"x\\\"y\""
+    src = '%command% --name \'a b\' "x\\"y"'
     assert build(other=src) == "gamescope -- " + src
 
 
@@ -124,9 +122,7 @@ def test_unbalanced_quotes():
 
 
 def test_import_args():
-    known, unknown = import_gamescope_args(
-        OPTS, ["-W", "1920", "-F", "fsr", "-f", "--weird", "2"]
-    )
+    known, unknown = import_gamescope_args(OPTS, ["-W", "1920", "-F", "fsr", "-f", "--weird", "2"])
     assert known == {"output_width": 1920, "filter": "fsr", "fullscreen": True}
     assert unknown == {"--weird": "2"}
 

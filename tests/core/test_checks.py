@@ -15,8 +15,13 @@ def test_clean():
 
 
 def test_upscale_no_effect():
-    v = {"filter": "fsr", "nested_width": 2560, "nested_height": 1440,
-         "output_width": 2560, "output_height": 1440}
+    v = {
+        "filter": "fsr",
+        "nested_width": 2560,
+        "nested_height": 1440,
+        "output_width": 2560,
+        "output_height": 1440,
+    }
     issues = check(v)
     assert [(i.severity, i.option_ids) for i in issues] == [("warning", ("filter",))]
 

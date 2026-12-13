@@ -39,9 +39,8 @@ def _validate_value(pid: str, opt: Option, value: Any) -> None:
     elif opt.type == "bool":
         if not isinstance(value, bool):
             raise SchemaError(f"{where}: value must be true or false")
-    elif opt.type == "int":
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise SchemaError(f"{where}: value must be an integer")
+    elif opt.type == "int" and (isinstance(value, bool) or not isinstance(value, int)):
+        raise SchemaError(f"{where}: value must be an integer")
 
 
 def load_presets(options: list[Option], path: Path | None = None) -> list[Preset]:
@@ -91,12 +90,10 @@ def _resolve(value: Any, monitor: Monitor) -> Any:
     base = getattr(monitor, m.group(1).removeprefix("monitor_"))
     if m.group(2) is None:
         return base
-    return int(round(base * float(m.group(2)) / 2)) * 2
+    return round(base * float(m.group(2)) / 2) * 2
 
 
-def apply_preset(
-    state: State, preset: Preset, monitor: Monitor | None
-) -> tuple[State, list[str]]:
+def apply_preset(state: State, preset: Preset, monitor: Monitor | None) -> tuple[State, list[str]]:
     """Return a new state with the preset applied and the ids whose value was overridden."""
     values = dict(state.values)
     overridden: list[str] = []

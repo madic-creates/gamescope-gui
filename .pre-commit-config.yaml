@@ -1,0 +1,53 @@
+---
+# tests/fixtures/ holds raw `gamescope --help` output (ANSI codes, tabs, trailing spaces). The parser tests depend on it
+# byte for byte, so no hook may rewrite it.
+exclude: ^tests/fixtures/
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Trims trailing whitespace.
+      - id: trailing-whitespace
+      # Makes sure files end in a newline and only a newline.
+      - id: end-of-file-fixer
+      # Replaces or checks mixed line ending.
+      - id: mixed-line-ending
+      # Check for files that contain merge conflict strings.
+      - id: check-merge-conflict
+      # Refuses accidentally staged binaries and build output (wheels, tarballs, screenshots). The largest tracked file
+      # today is options.yaml at ~52 KB, so the 500 KB default leaves plenty of headroom.
+      - id: check-added-large-files
+  - repo: https://github.com/Lucas-C/pre-commit-hooks
+    rev: v1.5.6
+    hooks:
+      # Replace CRLF end-lines by LF ones before committing
+      - id: remove-crlf
+      # Replace tabs by whitespaces before committing.
+      - id: remove-tabs
+        args: [--whitespaces-count, "2"]
+  - repo: https://github.com/sirosen/fix-smartquotes
+    rev: 0.2.0
+    hooks:
+      # Find and replace smartquote characters with the standard ascii " and ' characters. Explanation texts in
+      # options.yaml and presets.yaml are shown to users as-is, so typographic quotes from copy-pasted sources would
+      # otherwise slip in.
+      - id: fix-smartquotes
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Keep in step with the ruff version in uv.lock, so the hook and `uv run ruff` agree.
+    rev: v0.17.7
+    hooks:
+      # Lint with the [tool.ruff] settings from pyproject.toml; fixes what can be fixed safely.
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        additional_dependencies:
+          - mdformat-gfm
+          - mdformat-frontmatter
+        # --number writes ordered lists as 1. 2. 3. instead of 1. 1. 1. Both render the same, but agents and people read
+        # these files as source, and text such as "Task 5, step 3" in the plan only works when the source carries the
+        # real number.
+        args: ["--wrap", "no", "--compact-tables", "--number"]

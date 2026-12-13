@@ -40,11 +40,11 @@ def _read(path: Path) -> dict[str, Any]:
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError(f"corrupt profile {path.name}: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError(f"corrupt profile {path.name}: not an object")
+        raise ValueError(f"corrupt profile {path.name}: not an object")  # noqa: TRY004 (callers catch ValueError)
     if data.get("format") != FORMAT_VERSION:
         raise ValueError(f"unsupported profile format in {path.name}: {data.get('format')!r}")
     if not isinstance(data.get("name"), str) or not isinstance(data.get("state"), dict):
-        raise ValueError(f"corrupt profile {path.name}: missing name or state")
+        raise ValueError(f"corrupt profile {path.name}: missing name or state")  # noqa: TRY004 (callers catch ValueError)
     return data
 
 
