@@ -1,3 +1,5 @@
+import pytest
+
 from gamescope_gui.core.checks import CheckContext, run_checks
 from gamescope_gui.core.schema import load_options
 from gamescope_gui.core.state import Monitor, State
@@ -114,3 +116,43 @@ def test_refresh_above_monitor_wording():
     issues = check({"nested_refresh": 240})
     assert "Game refresh rate (-r)" in issues[0].message
     assert "frame rate limit" not in issues[0].message
+
+
+WIDE = Monitor(3440, 1440, 144)
+GAME_16_9 = {"nested_width": 2560, "nested_height": 1440}
+
+
+def shape_issues(values, monitor=WIDE):
+    return [i for i in check(values, monitor=monitor) if "shape" in i.message]
+
+
+@pytest.mark.parametrize("scaler", [None, "auto"])
+def test_shape_mismatch_unset_scaler(scaler):
+    values = dict(GAME_16_9, **({"scaler": scaler} if scaler else {}))
+    [issue] = shape_issues(values)
+    assert issue.severity == "info"
+    assert "16:9" in issue.message and "21:9" in issue.message and "Fit" in issue.message
+    assert issue.option_ids == ("scaler",)
+
+
+def test_shape_mismatch_stretch_warns():
+    [issue] = shape_issues(dict(GAME_16_9, scaler="stretch"))
+    assert issue.severity == "warning" and "distorted" in issue.message
+
+
+def test_shape_mismatch_fill_cuts():
+    [issue] = shape_issues(dict(GAME_16_9, scaler="fill"))
+    assert "cuts off the edges" in issue.message
+
+
+@pytest.mark.parametrize("scaler", ["fit", "integer"])
+def test_shape_mismatch_fine_with_fit(scaler):
+    assert shape_issues(dict(GAME_16_9, scaler=scaler)) == []
+
+
+def test_same_shape_no_hint():
+    assert shape_issues({"nested_width": 2648, "nested_height": 1108}) == []
+
+
+def test_shape_unknown_without_game_size():
+    assert shape_issues({"nested_width": 2560}) == []

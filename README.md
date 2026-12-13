@@ -9,7 +9,8 @@ gamescope-gui only produces a text string. It never launches games, gamescope or
 ## Features
 
 - Plain-language explanations for every option, including warnings about combinations that do not work.
-- Presets for common setups, which you can tweak afterwards.
+- Presets for common setups, which you can tweak afterwards, and your own presets saved from the current settings.
+- Resolution suggestions with the aspect ratio shown, e.g. a 16:9 game with black bars on a 21:9 monitor.
 - Detects your monitor and installed gamescope version, and greys out options your gamescope does not support.
 - Output is always a single Steam launch options line: `[env vars] gamescope <flags> -- [wrappers] %command% [args]`.
 

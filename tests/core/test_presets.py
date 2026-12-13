@@ -11,7 +11,7 @@ MON = Monitor(2560, 1440, 144)
 
 def test_packaged_presets():
     assert list(PRESETS) == [
-        "fsr", "nis", "integer", "limit_fps", "fix_resolution",
+        "fsr", "nis", "integer", "limit_fps", "fix_resolution", "wide_bars",
         "hdr", "overlay", "borderless_fullscreen",
     ]  # fmt: skip
 
@@ -134,3 +134,15 @@ def test_apply_preset_keeps_other_launch_options_when_empty():
     preset = Preset(id="p", name="p", description="", values={})
     state, _ = apply_preset(State(other_launch_options="gamemoderun %command%"), preset, None)
     assert state.other_launch_options == "gamemoderun %command%"
+
+
+@pytest.mark.parametrize(
+    ("monitor", "game"),
+    [((3440, 1440), (2560, 1440)), ((2560, 1080), (1920, 1080)), ((5120, 1440), (2560, 1440))],
+)
+def test_wide_bars_preset(monitor, game):
+    state, _ = apply_preset(State(), PRESETS["wide_bars"], Monitor(*monitor, 144))
+    v = state.values
+    assert (v["output_width"], v["output_height"]) == monitor
+    assert (v["nested_width"], v["nested_height"]) == game
+    assert v["scaler"] == "fit" and v["fullscreen"] is True

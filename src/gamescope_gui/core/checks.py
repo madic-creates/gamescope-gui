@@ -9,6 +9,7 @@ from typing import Literal
 
 from gamescope_gui.core.command import is_valid_value, split_launch_options
 from gamescope_gui.core.helpparse import HelpFlag
+from gamescope_gui.core.resolution import aspect_name, same_shape
 from gamescope_gui.core.schema import Option
 from gamescope_gui.core.state import Monitor, State
 
@@ -77,6 +78,32 @@ def _game_larger_than_output(options, state, ctx):
             ("nested_width", "nested_height", "output_width", "output_height"),
         )
     ]
+
+
+def _shape_mismatch(options, state, ctx):
+    game, out = _size(state, ctx, "nested"), _size(state, ctx, "output")
+    if game is None or out is None or min(*game, *out) <= 0 or same_shape(game, out):
+        return []
+    scaler = state.values.get("scaler")
+    if scaler in ("fit", "integer"):
+        return []
+    shapes = (
+        f"The game ({aspect_name(*game)}) and the output ({aspect_name(*out)}) have a "
+        "different shape"
+    )
+    if scaler == "stretch":
+        severity = "warning"
+        text = f"{shapes}, so Stretch makes the picture look distorted. Use Fit for black bars."
+    elif scaler == "fill":
+        severity = "info"
+        text = f"{shapes}, so Fill cuts off the edges that do not fit. Use Fit for black bars."
+    else:
+        severity = "info"
+        text = (
+            f"{shapes}. Set Scaling mode to Fit to be sure the picture keeps its proportions, "
+            "with black bars."
+        )
+    return [Issue(severity, text, ("scaler",))]
 
 
 def _requires(options, state, ctx):
@@ -211,6 +238,7 @@ _RULES: tuple[Callable[[list[Option], State, CheckContext], list[Issue]], ...] =
     _requires,
     _upscale_no_effect,
     _game_larger_than_output,
+    _shape_mismatch,
     _hdr_reminder,
     _double_overlay,
     _refresh_above_monitor,

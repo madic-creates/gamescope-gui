@@ -43,6 +43,7 @@ from gamescope_gui.core.state import Monitor, State
 from gamescope_gui.ui.command_bar import CommandBar
 from gamescope_gui.ui.explanation_panel import ExplanationPanel
 from gamescope_gui.ui.option_widgets import OptionWidget, UnknownFlagsSection, make_option_widget
+from gamescope_gui.ui.resolution_helper import ResolutionHelper
 from gamescope_gui.ui.side_panel import SidePanel
 
 _SHOW_ADVANCED_KEY = "ui/show_advanced"
@@ -128,6 +129,11 @@ class MainWindow(QMainWindow):
         self.monitor_button.setToolTip("Set the output resolution to your monitor's resolution")
         self.monitor_button.clicked.connect(self._use_monitor)
         self.monitor_button.setVisible(monitor is not None)
+        self.resolution_helper = ResolutionHelper(monitor)
+        self.resolution_helper.size_chosen.connect(self._set_game_size)
+        self.resolution_helper.fit_requested.connect(
+            lambda: self._widgets["scaler"].set_value("fit")
+        )
         self.unknown_section = UnknownFlagsSection()
         self.unknown_section.changed.connect(self._unknown_changed)
 
@@ -198,6 +204,8 @@ class MainWindow(QMainWindow):
                 group_layout.addWidget(self.monitor_button)
             for option in members:
                 group_layout.addWidget(self._make_widget(option))
+            if category == "Resolution":
+                group_layout.addWidget(self.resolution_helper)
             self._groups[category] = group
             layout.addWidget(group)
         layout.addWidget(self.unknown_section)
@@ -404,6 +412,25 @@ class MainWindow(QMainWindow):
             self._widgets["output_width"].set_value(self._monitor.width)
             self._widgets["output_height"].set_value(self._monitor.height)
 
+    def _set_game_size(self, width: int, height: int) -> None:
+        self._widgets["nested_width"].set_value(width)
+        self._widgets["nested_height"].set_value(height)
+
+    def _update_resolution_helper(self) -> None:
+        values = self._state.values
+
+        def size(prefix: str) -> tuple[int, int] | None:
+            w, h = values.get(f"{prefix}_width"), values.get(f"{prefix}_height")
+            return (int(w), int(h)) if w is not None and h is not None else None
+
+        output = size("output")
+        monitor = (self._monitor.width, self._monitor.height) if self._monitor else None
+        if output is None and "output_width" not in values and "output_height" not in values:
+            output = monitor
+        self.resolution_helper.update_sizes(
+            size("nested"), output, output is not None and output == monitor, values.get("scaler")
+        )
+
     def _import_from_launch_options(self) -> None:
         parts = split_launch_options(self._state.other_launch_options)
         if parts.gamescope_args is None:
@@ -425,6 +452,7 @@ class MainWindow(QMainWindow):
             self._scroll.verticalScrollBar().setValue(group.y())
 
     def _refresh(self) -> None:
+        self._update_resolution_helper()
         self._issues = run_checks(self._options, self._state, self._context)
         self.command_bar.set_command(self.command_text())
         self.command_bar.set_issues([i for i in self._issues if i not in self._context_issues])

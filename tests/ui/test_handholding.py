@@ -443,3 +443,45 @@ def test_splitter_handle_draws_no_line(window, qtbot):
     image = window.form_splitter.handle(1).grab().toImage()
     colors = {image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}
     assert len(colors) == 1
+
+
+def suggestion_index(helper, text):
+    combo = helper.suggest
+    return next(i for i in range(combo.count()) if combo.itemText(i).strip().startswith(text))
+
+
+def test_resolution_helper_shows_shapes(make_window):
+    win = make_window(monitor=Monitor(3440, 1440, 144))
+    helper = win.resolution_helper
+    assert "3440 x 1440 (21:9, your monitor)" in helper.shapes.text()
+    win.option_widget("nested_width").set_value(2560)
+    win.option_widget("nested_height").set_value(1440)
+    assert "2560 x 1440 (16:9)" in helper.shapes.text()
+
+
+def test_resolution_suggestion_sets_game_size(make_window):
+    win = make_window(monitor=Monitor(3440, 1440, 144))
+    combo = win.resolution_helper.suggest
+    header = suggestion_index(win.resolution_helper, "16:9 with black bars")
+    assert not combo.model().item(header).isEnabled()
+    combo.setCurrentIndex(suggestion_index(win.resolution_helper, "2560 x 1440"))
+    assert win.state().values["nested_width"] == 2560
+    assert win.state().values["nested_height"] == 1440
+    assert combo.currentIndex() == 0
+
+
+def test_fit_button_on_shape_mismatch(make_window):
+    win = make_window(monitor=Monitor(3440, 1440, 144))
+    button = win.resolution_helper.fit_button
+    assert button.isHidden()
+    win.set_state(State(values={"nested_width": 2560, "nested_height": 1440}))
+    assert not button.isHidden()
+    button.click()
+    assert win.state().values["scaler"] == "fit"
+    assert button.isHidden()
+
+
+def test_wide_bars_preset_in_window(make_window):
+    win = make_window(monitor=Monitor(3440, 1440, 144))
+    win.apply_preset("wide_bars")
+    assert "gamescope -W 3440 -H 1440 -w 2560 -h 1440 -S fit -f" in win.command_text()

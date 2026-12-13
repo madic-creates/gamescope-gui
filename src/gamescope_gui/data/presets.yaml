@@ -43,6 +43,17 @@
     nested_width: $monitor_width
     nested_height: $monitor_height
     nested_refresh: $monitor_refresh
+- id: wide_bars
+  name: 16:9 on a wide screen (black bars)
+  description: >-
+    For ultrawide monitors (21:9, 32:9): the game runs at a 16:9 size with your monitor's full height and is shown in the middle with black bars left and right, so nothing is stretched. Also set the game itself to this resolution in fullscreen. Needs your monitor size to be detected.
+  values:
+    fullscreen: true
+    scaler: fit
+    output_width: $monitor_width
+    output_height: $monitor_height
+    nested_width: $monitor_height*1.7778
+    nested_height: $monitor_height
 - id: hdr
   name: Turn on HDR
   description: >-
