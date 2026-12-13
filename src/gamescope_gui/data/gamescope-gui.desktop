@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=gamescope GUI
+Comment=Build gamescope launch options for Steam
+Exec=gamescope-gui
+Icon=preferences-desktop-display
+Terminal=false
+Categories=Game;Utility;
