@@ -350,3 +350,26 @@ def test_system_options_hidden_for_beginners(window):
     for option_id in ("expose_wayland", "backend", "rt"):
         assert window.option_widget(option_id).isHidden(), option_id
     assert not window._groups["Advanced"].isVisible()
+
+
+def test_explanation_height_adjustable(window):
+    splitter = window.form_splitter
+    assert splitter.orientation() == Qt.Orientation.Vertical
+    assert splitter.widget(1) is window.explanation
+    assert window.explanation.browser.maximumHeight() > 10_000
+    splitter.setSizes([200, 400])
+    assert splitter.sizes()[1] > 300
+
+
+def test_explanation_height_restored(make_window, tmp_path):
+    path = str(tmp_path / "settings.ini")
+    win = make_window(settings=QSettings(path, QSettings.Format.IniFormat))
+    win.resize(1000, 900)
+    win.form_splitter.setSizes([300, 350])
+    sizes = win.form_splitter.sizes()
+    win.close()
+    win._settings.sync()
+
+    again = make_window(settings=QSettings(path, QSettings.Format.IniFormat))
+    again.resize(1000, 900)
+    assert again.form_splitter.sizes() == sizes

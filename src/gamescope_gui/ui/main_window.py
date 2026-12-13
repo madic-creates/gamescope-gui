@@ -6,7 +6,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSettings
+from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -47,6 +48,7 @@ from gamescope_gui.ui.side_panel import SidePanel
 _SHOW_ADVANCED_KEY = "ui/show_advanced"
 _INSTALL_KEY = "ui/install"
 _STATE_KEY = "state/last"
+_SPLITTER_KEY = "ui/form_splitter"
 _INSTALL_NAMES = {SteamInstall.NATIVE: "Native", SteamInstall.FLATPAK: "Flatpak"}
 _BANNER_STYLE = "QLabel { border: 1px solid #e0a000; border-radius: 4px; padding: 6px; }"
 
@@ -135,12 +137,21 @@ class MainWindow(QMainWindow):
         self.command_bar.reset_requested.connect(lambda: self.set_state(State()))
         self.command_bar.import_requested.connect(self._import_from_launch_options)
 
-        right = QVBoxLayout()
-        right.addWidget(self._scroll, 1)
-        right.addWidget(self.explanation)
+        # The explanation panel's height is user-adjustable by dragging the splitter handle.
+        self.form_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.form_splitter.addWidget(self._scroll)
+        self.form_splitter.addWidget(self.explanation)
+        self.form_splitter.setStretchFactor(0, 1)
+        self.form_splitter.setStretchFactor(1, 0)
+        self.form_splitter.setCollapsible(0, False)
+        self.form_splitter.setCollapsible(1, False)
+        self.form_splitter.setSizes([600, 170])
+        saved_splitter = settings.value(_SPLITTER_KEY) if settings else None
+        if isinstance(saved_splitter, QByteArray):
+            self.form_splitter.restoreState(saved_splitter)
         body = QHBoxLayout()
         body.addWidget(self.side_panel)
-        body.addLayout(right, 1)
+        body.addWidget(self.form_splitter, 1)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.addLayout(header)
@@ -443,6 +454,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if self._settings is not None:
             self._settings.setValue(_STATE_KEY, json.dumps(self._state.to_dict()))
+            self._settings.setValue(_SPLITTER_KEY, self.form_splitter.saveState())
         super().closeEvent(event)
 
     # Profiles menu.
