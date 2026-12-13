@@ -1,0 +1,28 @@
+# Maintainer: OWNER <replace-with-your-email>
+# NOTE: replace OWNER in the url and source below with the real GitHub user or organisation.
+pkgname=gamescope-gui
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='GUI that builds gamescope launch options for Steam'
+arch=('any')
+url='https://github.com/OWNER/gamescope-gui'
+license=('MIT')
+depends=('python' 'pyside6' 'python-yaml')
+makedepends=('python-build' 'python-installer' 'python-hatchling')
+optdepends=('gamescope: the compositor this tool configures')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# SKIP until the first release tarball exists; then run `updpkgsums`.
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 src/gamescope_gui/data/gamescope-gui.desktop \
+    "$pkgdir/usr/share/applications/gamescope-gui.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
