@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _VERSION_RE = re.compile(r"gamescope version (\d+)\.(\d+)\.(\d+)")
-# Flag spec ends at the first tab or run of 2+ spaces; the rest is the description.
-_FLAG_LINE_RE = re.compile(r"^(\s+)(-\S.*?)(?:\t+|\s{2,})(.*)$")
-_FLAG_ONLY_RE = re.compile(r"^(\s+)(-\S.*?)\s*$")
+# Leading flag names ("-W, --output-width"), then optional description after any whitespace.
+_NAME = r"-{1,2}[A-Za-z0-9][\w-]*"
+_FLAG_LINE_RE = re.compile(rf"^(\s+)({_NAME}(?:,\s+{_NAME})*)(?:\s+(.*))?$")
 _STOP_HEADER = "Keyboard shortcuts:"
 
 
@@ -37,7 +37,6 @@ def _build_flag(spec: str, text: str) -> HelpFlag | None:
     short: str | None = None
     longs: list[str] = []
     for name in (part.strip() for part in spec.split(",")):
-        name = name.split()[0] if name else name
         if name.startswith("--"):
             longs.append(name)
         elif name.startswith("-") and short is None:
@@ -54,10 +53,10 @@ def parse_help(text: str) -> dict[str, HelpFlag]:
     for line in strip_ansi(text).splitlines():
         if line.startswith(_STOP_HEADER):
             break
-        match = _FLAG_LINE_RE.match(line) or _FLAG_ONLY_RE.match(line)
+        match = _FLAG_LINE_RE.match(line)
         if match:
             current_indent = len(match.group(1).expandtabs())
-            entries.append((match.group(2), [match.group(3).strip()] if match.lastindex == 3 else []))
+            entries.append((match.group(2), [(match.group(3) or "").strip()]))
             continue
         stripped = line.strip()
         indent = len(line) - len(line.lstrip())

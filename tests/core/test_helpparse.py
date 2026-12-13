@@ -43,3 +43,12 @@ def test_keyboard_shortcuts_ignored():
 def test_tab_separated_line():
     flag = parse_help(FIXTURE)["--vr-app-overlay-key"]
     assert "overlay key" in flag.text
+
+
+def test_single_space_description():
+    assert "unfocused" in parse_help(FIXTURE)["--nested-unfocused-refresh"].text
+    assert "keyboard" in parse_help(FIXTURE)["--vr-overlay-enable-control-bar-keyboard"].text
+
+
+def test_every_flag_has_text():
+    assert all(flag.text for flag in parse_help(FIXTURE).values())
