@@ -135,8 +135,8 @@ def test_import_long_and_equals_forms():
     known, unknown = import_gamescope_args(
         OPTS, ["--output-width=1920", "--mouse-sensitivity", "1.5", "--toggle", "--sharpness=x"]
     )
-    assert known == {"output_width": 1920, "mouse_sensitivity": 1.5}
-    assert unknown == {"--toggle": "", "--sharpness": "x"}
+    assert known == {"output_width": 1920, "mouse_sensitivity": 1.5, "sharpness": "x"}
+    assert unknown == {"--toggle": ""}
 
 
 def test_state_roundtrip():
@@ -210,3 +210,70 @@ def test_extra_flags_only_when_available():
 )
 def test_invalid_values_not_emitted(option_id, value):
     assert build({option_id: value}) == "gamescope -- %command%"
+
+
+# Final review fixes.
+
+
+def test_game_args_without_command_go_after_command():
+    assert build(other="-novid -dx11") == "gamescope -- %command% -novid -dx11"
+    assert build(other="+exec autoexec.cfg") == "gamescope -- %command% +exec autoexec.cfg"
+
+
+def test_wrapper_then_game_args_without_command():
+    assert build(other="mangohud -novid") == "gamescope -- mangohud %command% -novid"
+    assert build(other="FOO=1 mangohud gamemoderun -novid +x") == (
+        "FOO=1 gamescope -- mangohud gamemoderun %command% -novid +x"
+    )
+
+
+def test_pasted_gamescope_without_separator_stops_at_command():
+    parts = split_launch_options("gamescope -W 1920 -H 1080 -f %command% -novid")
+    assert parts.gamescope_args == ["-W", "1920", "-H", "1080", "-f"]
+    assert parts.wrappers == []
+    assert parts.after_command == ["-novid"]
+    assert build(other="gamescope -W 1920 -H 1080 -f %command% -novid") == (
+        "gamescope -- %command% -novid"
+    )
+
+
+def test_import_never_turns_command_into_flag():
+    known, unknown = import_gamescope_args(OPTS, ["-f", "%command%", "--weird", "%command%"])
+    assert known == {"fullscreen": True}
+    assert unknown == {"--weird": ""}
+
+
+def test_import_integral_float_coerced_for_int_option():
+    known, unknown = import_gamescope_args(OPTS, ["-W", "1920.0"])
+    assert known == {"output_width": 1920}
+    assert type(known["output_width"]) is int
+    assert unknown == {}
+
+
+def test_import_unconvertible_value_kept_as_invalid_option_value():
+    known, unknown = import_gamescope_args(OPTS, ["-r", "59.94"])
+    assert unknown == {}
+    assert known == {"nested_refresh": "59.94"}
+    # Kept in the state but never emitted, so setting the option gives no duplicate.
+    assert build(known) == "gamescope -- %command%"
+    assert build({**known, "nested_refresh": 60}) == "gamescope -r 60 -- %command%"
+
+
+def test_unbalanced_quotes_without_command():
+    out = build({"fullscreen": True}, other='-novid "oops')
+    assert out == 'gamescope -f -- %command% -novid "oops'
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"values": 5},
+        {"extra_flags": []},
+        {"values": [], "extra_flags": {}},
+        [],
+        "x",
+    ],
+)
+def test_state_from_dict_wrong_types_raise_value_error(data):
+    with pytest.raises(ValueError, match="profile|state"):
+        State.from_dict(data)

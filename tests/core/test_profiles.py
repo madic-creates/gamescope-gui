@@ -112,3 +112,13 @@ def test_profiles_dir(monkeypatch, tmp_path):
     monkeypatch.delenv("XDG_CONFIG_HOME")
     monkeypatch.setenv("HOME", str(tmp_path))
     assert profiles_dir() == tmp_path / ".config" / "gamescope-gui" / "profiles"
+
+
+@pytest.mark.parametrize("bad", [{"values": 5}, {"extra_flags": []}])
+def test_wrong_state_types_raise_value_error(tmp_path, bad):
+    path = save_profile("Bad", make_state(), tmp_path)
+    data = json.loads(path.read_text())
+    data["state"].update(bad)
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="saved state field"):
+        load_profile("Bad", tmp_path)

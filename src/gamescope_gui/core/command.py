@@ -121,17 +121,22 @@ def split_launch_options(text: str) -> LaunchParts:
     if gs_idx is not None:
         leading = [t[0] for t in toks[:gs_idx]]
         rest = toks[gs_idx + 1 :]
-        sep = next((i for i, t in enumerate(rest) if t[0] == "--"), None)
+        # Without "--" the gamescope args end at %command% (or at the end of the text).
+        end = next((i for i, t in enumerate(rest) if t[0] == _COMMAND), len(rest))
+        sep = next((i for i, t in enumerate(rest[:end]) if t[0] == "--"), None)
         if sep is None:
-            gamescope_args, toks = [t[1] for t in rest], []
+            gamescope_args, toks = [t[1] for t in rest[:end]], rest[end:]
         else:
             gamescope_args, toks = [t[1] for t in rest[:sep]], rest[sep + 1 :]
     srcs = [t[0] for t in toks]
     if _COMMAND in srcs:
         idx = srcs.index(_COMMAND)
-        wrappers, after = srcs[:idx], srcs[idx + 1 :]
     else:
-        wrappers, after = srcs, []
+        # No %command%: leading programs are wrappers (e.g. mangohud); from the first
+        # token that looks like a game argument (-novid, +exec) on, it is game args.
+        idx = next((i for i, s in enumerate(srcs) if s.startswith(("-", "+"))), len(srcs))
+        srcs = [*srcs[:idx], _COMMAND, *srcs[idx:]]
+    wrappers, after = srcs[:idx], srcs[idx + 1 :]
     return LaunchParts(env, leading + wrappers, after, gamescope_args, text, None)
 
 
@@ -166,14 +171,29 @@ def build_command(
     parts = split_launch_options(state.other_launch_options)
     head = [*parts.env, "gamescope", *(shlex.quote(f) for f in flags), "--"]
     if parts.parse_error is not None:
-        return " ".join([*head, parts.raw.strip()])
+        # Unreadable text is passed through; %command% is added if it is clearly missing.
+        raw = parts.raw.strip()
+        return " ".join([*head, raw] if _COMMAND in raw else [*head, _COMMAND, raw])
     tail = [*parts.wrappers, _COMMAND, *parts.after_command]
     return " ".join([*head, *tail])
 
 
+def coerce_value(option: Option, value: Any) -> Any:
+    """Turn an integral float (1920.0) into an int for int options; anything else as is."""
+    if option.type == "int" and isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def _convert(option: Option, text: str) -> Any:
     if option.type == "int":
-        return int(text)
+        try:
+            return int(text)
+        except ValueError:
+            number = float(text)
+            if not number.is_integer():
+                raise
+            return int(number)
     if option.type == "float":
         return float(text)
     return text
@@ -182,7 +202,12 @@ def _convert(option: Option, text: str) -> Any:
 def import_gamescope_args(
     options: list[Option], args: list[str]
 ) -> tuple[dict[str, Any], dict[str, str]]:
-    """Map raw gamescope args to known option values and unknown flags."""
+    """Map raw gamescope args to known option values and unknown flags.
+
+    A known option whose value cannot be converted keeps the raw text as its value: the
+    form shows it as invalid and it is never emitted, so it is not duplicated as an extra
+    flag. %command% is never taken as a flag or a value."""
+    args = [a for a in args if a != _COMMAND]
     by_flag: dict[str, Option] = {}
     for opt in options:
         by_flag[opt.flag] = opt
@@ -206,13 +231,10 @@ def import_gamescope_args(
         if opt is not None:
             if inline is None and i < len(args):
                 inline, i = args[i], i + 1
-            if inline is not None:
-                try:
-                    known[opt.id] = _convert(opt, inline)
-                    continue
-                except ValueError:
-                    pass
-            unknown[name] = inline or ""
+            try:
+                known[opt.id] = _convert(opt, inline or "")
+            except ValueError:
+                known[opt.id] = inline or ""
             continue
         if inline is None and i < len(args) and not args[i].startswith("-"):
             inline, i = args[i], i + 1

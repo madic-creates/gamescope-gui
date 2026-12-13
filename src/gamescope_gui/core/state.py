@@ -28,8 +28,20 @@ class State:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> State:
+        """Raises ValueError if `data` does not have the shape `to_dict` produces.
+
+        ValueError (not TypeError) because callers treat it like any corrupt profile."""
+        if not isinstance(data, dict):
+            msg = f"saved state must be an object, not {type(data).__name__}"
+            raise ValueError(msg)  # noqa: TRY004
+        values = data.get("values", {})
+        extra_flags = data.get("extra_flags", {})
+        for key, item in (("values", values), ("extra_flags", extra_flags)):
+            if not isinstance(item, dict):
+                msg = f"saved state field {key!r} must be an object, not {type(item).__name__}"
+                raise ValueError(msg)  # noqa: TRY004
         return cls(
-            values=dict(data.get("values", {})),
-            extra_flags={str(k): str(v) for k, v in data.get("extra_flags", {}).items()},
+            values=dict(values),
+            extra_flags={str(k): str(v) for k, v in extra_flags.items()},
             other_launch_options=str(data.get("other_launch_options", "")),
         )
