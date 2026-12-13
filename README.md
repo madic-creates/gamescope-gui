@@ -4,7 +4,7 @@ A small desktop app that helps you build the Steam launch options for [gamescope
 
 gamescope-gui only produces a text string. It never launches games, gamescope or Steam. You copy the result and paste it into Steam yourself.
 
-<!-- TODO: add a screenshot here -->
+![gamescope-gui with the "16:9 on a wide screen (black bars)" preset applied on a 21:9 monitor](docs/images/screenshot.png)
 
 ## Features
 
