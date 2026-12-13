@@ -23,10 +23,14 @@
   min: 1
   step: 1
   detect_default: monitor_width
+  requires: [output_height]
   warnings:
     - >-
-      When gamescope drives the display directly (no desktop running), the display's
-      own mode is used and this value is ignored.
+      Gamescope refuses to start if output width is set without output height. Setting
+      only the height is fine.
+    - >-
+      When gamescope drives the display directly (no desktop running), output width and
+      height choose which display mode (resolution) the screen is switched to.
 
 - id: output_height
   flag: --output-height
@@ -64,6 +68,11 @@
   level: basic
   min: 1
   step: 1
+  requires: [nested_height]
+  warnings:
+    - >-
+      Gamescope refuses to start if game width is set without game height. Setting only
+      the height is fine.
 
 - id: nested_height
   flag: --nested-height
@@ -92,7 +101,8 @@
   explanation: >-
     Tells the game which refresh rate its virtual screen has, and gamescope paces frames
     to match. With vsync on in the game, this acts as a frame rate cap. It usually makes
-    sense to set it to your monitor's refresh rate.
+    sense to set it to your monitor's refresh rate. When gamescope drives the display
+    directly (no desktop running), it also picks the refresh rate of the display mode.
   when_to_use: >-
     Set it to your monitor's refresh rate (for example 144) so games offer and use it,
     or lower (for example 30) to cap a game's frame rate for smoother pacing or less heat.
@@ -310,19 +320,26 @@
   short: -g
   type: bool
   label: Grab keyboard
-  summary: Send all keyboard input to the game, including desktop shortcuts.
+  summary: Try to send all keyboard input to the game, including desktop shortcuts.
   explanation: >-
-    While the gamescope window is focused, key combinations that your desktop would
-    normally catch (like the Super key or Alt+Tab) go to the game instead. Press
-    Super+G to toggle the grab while playing.
+    Asks gamescope to grab the keyboard so key combinations your desktop would normally
+    catch (like the Super key or Alt+Tab) can go to the game instead. This only really
+    works when gamescope runs as an SDL window (an X11 desktop, or the SDL backend);
+    there, Super+G toggles the grab while playing.
   when_to_use: >-
-    Turn it on when a game needs keys that your desktop steals, or when you keep
-    triggering desktop shortcuts by accident.
+    Turn it on when a game needs keys that your desktop steals and you use the SDL
+    backend or an X11 desktop.
   category: Input
   level: basic
   default: false
   warnings:
-    - You may not be able to Alt+Tab away until you press Super+G to release the grab.
+    - >-
+      With the default backend on a Wayland desktop this has no real effect: it only adds
+      "(grabbed)" to the window title, and Super+G is not a shortcut there. Choose the SDL
+      backend (--backend sdl) or use an X11 desktop for a real grab.
+    - >-
+      On the SDL backend you may not be able to Alt+Tab away until you press Super+G to
+      release the grab.
 
 - id: force_grab_cursor
   flag: --force-grab-cursor
@@ -1166,28 +1183,6 @@
     Only to fine-tune a curved VR screen that looks tilted wrongly.
   category: Advanced
   level: advanced
-
-- id: vr_scrolls_speed
-  flag: --vr-scrolls-speed
-  short: null
-  type: float
-  label: VR trackpad scroll speed
-  summary: How fast trackpad scrolling on a VR controller scrolls.
-  explanation: >-
-    Sets how quickly content scrolls when you use the trackpad or thumbstick of a VR
-    controller as a mouse wheel. Default 8.0; higher scrolls faster.
-  when_to_use: >-
-    Use it if scrolling in the VR overlay is too slow or too fast.
-  category: Advanced
-  level: advanced
-  default: 8.0
-  min: 0.1
-  step: 0.5
-  warnings:
-    - >-
-      The gamescope 3.17 help text spells this flag "--vr-scrolls-speed", but gamescope
-      itself only accepts "--vr-scroll-speed" and exits with "unrecognized option" when
-      given this spelling.
 
 # Debug
 

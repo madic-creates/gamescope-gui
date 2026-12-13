@@ -11,6 +11,8 @@ _VERSION_RE = re.compile(r"gamescope version (\d+)\.(\d+)\.(\d+)")
 _NAME = r"-{1,2}[A-Za-z0-9][\w-]*"
 _FLAG_LINE_RE = re.compile(rf"^(\s+)({_NAME}(?:,\s+{_NAME})*)(?:\s+(.*))?$")
 _STOP_HEADER = "Keyboard shortcuts:"
+# Flags listed in --help that gamescope itself rejects (typos in the help text).
+BROKEN_HELP_FLAGS: frozenset[str] = frozenset({"--vr-scrolls-speed"})
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,7 @@ def parse_help(text: str) -> dict[str, HelpFlag]:
     flags: dict[str, HelpFlag] = {}
     for spec, parts in entries:
         flag = _build_flag(spec, " ".join(p for p in parts if p))
-        if flag is None:
+        if flag is None or flag.long in BROKEN_HELP_FLAGS:
             continue
         flags[flag.long] = flag
         for alias in flag.aliases:

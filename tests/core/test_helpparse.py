@@ -30,14 +30,20 @@ def test_continuation_lines():
 
 def test_sections_covered():
     flags = parse_help(FIXTURE)
-    for name in ("--vr-scrolls-speed", "--hdr-debug-heatmap", "--keep-alive", "--mura-map"):
+    for name in (
+        "--vr-app-overlay-key",
+        "--vr-overlay-physical-pre-curve-pitch",
+        "--hdr-debug-heatmap",
+        "--keep-alive",
+        "--mura-map",
+    ):
         assert name in flags
 
 
 def test_keyboard_shortcuts_ignored():
     flags = parse_help(FIXTURE)
     assert not any(key.startswith("Super") for key in flags)
-    assert len(flags) == 79  # 78 flag lines + 1 alias (--fsr-sharpness)
+    assert len(flags) == 78  # 78 flag lines + 1 alias (--fsr-sharpness) - 1 broken flag
 
 
 def test_tab_separated_line():
@@ -52,3 +58,10 @@ def test_single_space_description():
 
 def test_every_flag_has_text():
     assert all(flag.text for flag in parse_help(FIXTURE).values())
+
+
+def test_broken_help_flags_skipped():
+    flags = parse_help(FIXTURE)
+    assert "--vr-scrolls-speed" not in flags
+    assert "--vr-scroll-speed" not in flags
+    assert "--vr-overlay-key" in flags
