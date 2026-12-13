@@ -1,7 +1,7 @@
 # Maintainer: madic-creates
 _pkgname=gamescope-gui
 pkgname=gamescope-gui-git
-pkgver=0.1.0.r0.gea5edbf
+pkgver=0.1.0.r1.g535e39a
 pkgrel=1
 pkgdesc='GUI that builds gamescope launch options for Steam (git main)'
 arch=('any')
@@ -18,7 +18,7 @@ sha256sums=('SKIP')
 
 pkgver() {
   cd "$_pkgname"
-  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 build() {
