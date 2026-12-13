@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from os.path import basename
 from typing import Literal
 
-from gamescope_gui.core.command import split_launch_options
+from gamescope_gui.core.command import is_valid_value, split_launch_options
+from gamescope_gui.core.helpparse import HelpFlag
 from gamescope_gui.core.schema import Option
 from gamescope_gui.core.state import Monitor, State
 
@@ -27,6 +28,8 @@ class CheckContext:
     monitor: Monitor | None
     inside_gamescope: bool
     version: tuple[int, int, int] | None
+    # Flags of the installed gamescope; None means unknown (everything counts as available).
+    available_flags: Mapping[str, HelpFlag] | None = None
 
 
 def _is_set(state: State, option_id: str) -> bool:
@@ -118,19 +121,26 @@ def _double_overlay(options, state, ctx):
     if not _is_set(state, "mangoapp"):
         return []
     parts = split_launch_options(state.other_launch_options)
-    if parts.parse_error is not None or not any(
-        basename(t) == "mangohud" for t in parts.wrappers
-    ):
+    if parts.parse_error is not None:
+        return []
+    wrapper = any(basename(t) == "mangohud" for t in parts.wrappers)
+    env = any(_mangohud_env_on(t) for t in parts.env)
+    if not (wrapper or env):
         return []
     return [
         Issue(
             "warning",
-            "Both --mangoapp and a mangohud wrapper are set, so you would get two "
-            "performance overlays. Remove 'mangohud' from your other launch options or "
-            "turn off mangoapp.",
+            "Both --mangoapp and MangoHud (a mangohud wrapper or MANGOHUD=1) are set, so "
+            "you would get two performance overlays. Remove 'mangohud' or MANGOHUD=1 from "
+            "your other launch options, or turn off mangoapp.",
             ("mangoapp",),
         )
     ]
+
+
+def _mangohud_env_on(token: str) -> bool:
+    name, _, value = token.partition("=")
+    return name == "MANGOHUD" and value.strip("'\"") not in ("", "0")
 
 
 def _refresh_above_monitor(options, state, ctx):
@@ -140,7 +150,7 @@ def _refresh_above_monitor(options, state, ctx):
     return [
         Issue(
             "info",
-            f"The frame rate limit ({refresh} Hz) is higher than your monitor's "
+            f"Game refresh rate (-r) is set to {refresh} Hz, higher than your monitor's "
             f"{ctx.monitor.refresh} Hz, so you will not see the extra frames. Lower it "
             "unless you have a reason.",
             ("nested_refresh",),
@@ -203,7 +213,24 @@ _RULES: tuple[Callable[[list[Option], State, CheckContext], list[Issue]], ...] =
 )
 
 
+def _emitted_only(options: list[Option], state: State, ctx: CheckContext) -> State:
+    """Drop values that build_command leaves out (flag not available or invalid value)."""
+    by_id = {o.id: o for o in options}
+    flags = ctx.available_flags
+
+    def emitted(option_id: str, value) -> bool:
+        opt = by_id.get(option_id)
+        if opt is None:
+            return True
+        return (flags is None or opt.flag in flags) and is_valid_value(opt, value)
+
+    values = {k: v for k, v in state.values.items() if emitted(k, v)}
+    return replace(state, values=values)
+
+
 def run_checks(options: list[Option], state: State, ctx: CheckContext) -> list[Issue]:
+    """Hints only look at what ends up in the command."""
+    state = _emitted_only(options, state, ctx)
     issues: list[Issue] = []
     for rule in _RULES:
         issues.extend(rule(options, state, ctx))

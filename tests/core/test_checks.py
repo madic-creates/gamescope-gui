@@ -82,3 +82,30 @@ def test_old_version():
 def test_launch_options_parse_error():
     issues = check(other='mangohud "oops %command%')
     assert len(issues) == 1 and issues[0].severity == "warning"
+
+
+def test_hdr_reminder_skipped_when_flag_unavailable():
+    from gamescope_gui.core.helpparse import HelpFlag
+
+    available = {"--fullscreen": HelpFlag("--fullscreen", "-f", (), "")}
+    ctx = CheckContext(MON, False, (3, 17, 0), available_flags=available)
+    assert run_checks(OPTS, State({"hdr_enabled": True}, {}, ""), ctx) == []
+
+
+def test_invalid_values_skipped_by_checks():
+    # An imported value the option cannot use is never emitted, so no hints about it.
+    assert check({"nested_refresh": "59.94"}) == []
+    assert check({"output_width": "abc", "output_height": 1080}) == []
+
+
+def test_double_overlay_mangohud_env():
+    for env in ("MANGOHUD=1", "MANGOHUD='1'", "MANGOHUD=yes"):
+        issues = check({"mangoapp": True}, other=f"{env} %command%")
+        assert [i.option_ids for i in issues] == [("mangoapp",)], env
+    assert check({"mangoapp": True}, other="MANGOHUD=0 %command%") == []
+
+
+def test_refresh_above_monitor_wording():
+    issues = check({"nested_refresh": 240})
+    assert "Game refresh rate (-r)" in issues[0].message
+    assert "frame rate limit" not in issues[0].message
