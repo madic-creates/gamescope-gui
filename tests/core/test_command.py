@@ -192,3 +192,21 @@ def test_env_kept_verbatim():
         'MANGOHUD_CONFIG="fps, cpu" gamescope -- mangohud %command%'
     )
     assert build(other="FOO=$HOME/x %command%") == "FOO=$HOME/x gamescope -- %command%"
+
+
+def test_extra_flags_only_when_available():
+    flag = HelpFlag("--new-flag", "-n", ("--new-alias",), "help")
+    available = {"--new-flag": flag, "--new-alias": flag}
+    extra = {"--new-flag": "3", "--not-listed": "1", "--new-alias": "", "-n": ""}
+    out = build(extra=extra, available=available)
+    assert out == "gamescope --new-flag 3 --new-alias -n -- %command%"
+    assert "--not-listed" not in out
+    assert "--not-listed 1" in build(extra={"--not-listed": "1"}, available=None)
+
+
+@pytest.mark.parametrize(
+    ("option_id", "value"),
+    [("filter", "removed-choice"), ("output_width", "abc"), ("fullscreen", "yes"), ("cursor", "")],
+)
+def test_invalid_values_not_emitted(option_id, value):
+    assert build({option_id: value}) == "gamescope -- %command%"

@@ -344,8 +344,11 @@ class UnknownFlagsSection(QGroupBox):
     def editor(self, flag: str) -> QLineEdit:
         return self._rows[flag][1]
 
-    def set_flags(self, flags: list[HelpFlag], values: dict[str, str]) -> None:
-        """Rebuild the rows for `flags`, filled from `values` (extra flags of the state)."""
+    def set_flags(
+        self, flags: list[HelpFlag], values: dict[str, str], unused: set[str] = frozenset()
+    ) -> None:
+        """Rebuild the rows for `flags`, filled from `values` (extra flags of the state).
+        Flags in `unused` are kept but marked: the installed gamescope does not list them."""
         while self._grid.count():
             item = self._grid.takeAt(0)
             if item.widget() is not None:
@@ -357,7 +360,14 @@ class UnknownFlagsSection(QGroupBox):
             box.setFont(mono)
             edit = QLineEdit()
             edit.setPlaceholderText("value (leave empty for an on/off option)")
-            help_text = QLabel(flag.text or "(no help text)")
+            note = flag.text or "(no help text)"
+            if flag.long in unused:
+                note = (
+                    "Not used: your installed gamescope does not list this option, so it is "
+                    f"left out of the command. {note}"
+                )
+                box.setStyleSheet("QCheckBox { color: palette(mid); }")
+            help_text = QLabel(note)
             help_text.setWordWrap(True)
             self._grid.addWidget(box, row * 2, 0)
             self._grid.addWidget(edit, row * 2, 1)

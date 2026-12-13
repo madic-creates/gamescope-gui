@@ -26,6 +26,30 @@ def format_value(option: Option, value: Any) -> str:
     return str(value)
 
 
+def is_valid_value(option: Option, value: Any) -> bool:
+    """True if `value` is something this option can emit (e.g. not a removed enum choice)."""
+    if option.type == "bool":
+        return isinstance(value, bool)
+    if option.type == "enum":
+        return isinstance(value, str) and value in {c.value for c in option.choices}
+    if option.type in ("string", "path"):
+        return isinstance(value, str) and value != ""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    if option.type == "int" and not isinstance(value, int):
+        return False
+    low = option.min if option.min is not None else float("-inf")
+    high = option.max if option.max is not None else float("inf")
+    return low <= value <= high
+
+
+def is_flag_available(flag: str, available_flags: Mapping[str, HelpFlag] | None) -> bool:
+    """None means unknown: everything counts as available. Matches long, alias and short."""
+    if available_flags is None or flag in available_flags:
+        return True
+    return any(f.short == flag for f in available_flags.values())
+
+
 @dataclass(frozen=True)
 class LaunchParts:
     env: list[str]
@@ -124,6 +148,8 @@ def build_command(
         if available_flags is not None and opt.flag not in available_flags:
             continue
         value = state.values[opt.id]
+        if not is_valid_value(opt, value):
+            continue
         name = opt.short if prefer_short and opt.short else opt.flag
         if opt.type == "bool":
             if value:
@@ -131,6 +157,8 @@ def build_command(
         else:
             flags.extend([name, format_value(opt, value)])
     for flag, value in state.extra_flags.items():
+        if not is_flag_available(flag, available_flags):
+            continue
         flags.append(flag)
         if value != "":
             flags.append(value)

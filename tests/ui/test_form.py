@@ -113,9 +113,8 @@ def test_set_state_round_trip(window):
     )
     window.set_state(state)
     assert window.state() == state
-    assert window.command_text() == (
-        "gamescope -W 2560 -H 1440 -F fsr --foo 1 -- mangohud %command%"
-    )
+    # --foo is not in the installed gamescope's --help: kept in the state, never emitted.
+    assert window.command_text() == ("gamescope -W 2560 -H 1440 -F fsr -- mangohud %command%")
     window.set_state(State())
     assert window.state() == State()
 

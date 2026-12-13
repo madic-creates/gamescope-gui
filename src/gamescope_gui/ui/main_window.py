@@ -25,7 +25,13 @@ from PySide6.QtWidgets import (
 
 from gamescope_gui.core import profiles
 from gamescope_gui.core.checks import RECOMMENDED_VERSION, CheckContext, Issue, run_checks
-from gamescope_gui.core.command import build_command, import_gamescope_args, split_launch_options
+from gamescope_gui.core.command import (
+    build_command,
+    import_gamescope_args,
+    is_flag_available,
+    is_valid_value,
+    split_launch_options,
+)
 from gamescope_gui.core.detect import GamescopeInfo, SteamInstall, inside_gamescope_session
 from gamescope_gui.core.helpparse import HelpFlag
 from gamescope_gui.core.presets import Preset
@@ -213,13 +219,19 @@ class MainWindow(QMainWindow):
     def set_state(self, state: State) -> None:
         self._state = State.from_dict(state.to_dict())
         for option_id, widget in self._widgets.items():
+            value = state.values.get(option_id)
             widget.blockSignals(True)
-            widget.set_value(state.values.get(option_id))
+            widget.set_value(value if is_valid_value(widget.option, value) else None)
             widget.blockSignals(False)
             widget.set_overridden(False)
-        # Widgets decide what their value is; ids without a widget (e.g. options that were
-        # removed from the schema) stay in the state so nothing is lost silently.
-        values = {k: v for k, v in state.values.items() if k not in self._widgets}
+        # Widgets decide valid values. Ids without a widget (options removed from the schema)
+        # and values the form cannot show (e.g. a removed choice) stay in the state, unused,
+        # so saving a profile again loses nothing.
+        values = {
+            k: v
+            for k, v in state.values.items()
+            if k not in self._widgets or not is_valid_value(self._widgets[k].option, v)
+        }
         values.update({k: w.value() for k, w in self._widgets.items() if w.value() is not None})
         self._state.values = values
         line = self.command_bar.other_launch_options
@@ -328,13 +340,14 @@ class MainWindow(QMainWindow):
         listed = {f.long for f in rows}
         # Extra flags from an import or a profile get a row too, so they can be edited.
         rows += [
-            HelpFlag(flag, None, (), "Not listed in your gamescope's help; added from an import.")
+            HelpFlag(flag, None, (), "Added from your launch options or a profile.")
             for flag in self._state.extra_flags
             if flag not in listed
         ]
+        unused = {f for f in self._state.extra_flags if not is_flag_available(f, self._flags)}
         section = self.unknown_section
         section.blockSignals(True)
-        section.set_flags(rows, self._state.extra_flags)
+        section.set_flags(rows, self._state.extra_flags, unused)
         section.blockSignals(False)
         section.setVisible(self.advanced_toggle.isChecked() and bool(rows))
 
@@ -385,7 +398,14 @@ class MainWindow(QMainWindow):
         self.command_bar.set_command(self.command_text())
         self.command_bar.set_issues([i for i in self._issues if i not in self._context_issues])
         for option_id, widget in self._widgets.items():
-            widget.set_issues([i.message for i in self._issues if option_id in i.option_ids])
+            messages = [i.message for i in self._issues if option_id in i.option_ids]
+            value = self._state.values.get(option_id)
+            if value is not None and not is_valid_value(widget.option, value):
+                messages.append(
+                    f"The saved value {value!r} is not valid for this option, so it is left "
+                    "out of the command. Pick a new value to replace it."
+                )
+            widget.set_issues(messages)
         parts = split_launch_options(self._state.other_launch_options)
         self.command_bar.set_import_available(parts.gamescope_args is not None)
 

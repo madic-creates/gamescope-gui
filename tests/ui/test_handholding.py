@@ -173,22 +173,56 @@ def test_banners(make_window):
     assert not ok.banner.isVisible()
 
 
-def test_import_offer(qtbot, window):
-    assert not window.command_bar.import_button.isVisible()
-    window.command_bar.other_launch_options.setText(
-        "PROTON_LOG=1 gamescope -W 1920 --new-thing 3 -- mangohud %command% -dx11"
-    )
+def flags_with(*names):
+    flags = dict(parse_help(FIXTURE))
+    for name in names:
+        flags[name] = HelpFlag(name, None, (), "Does something brand new")
+    return flags
+
+
+def import_text(qtbot, window, text):
+    window.command_bar.other_launch_options.setText(text)
     assert window.command_bar.import_button.isVisible()
     qtbot.mouseClick(window.command_bar.import_button, Qt.MouseButton.LeftButton)
+    assert not window.command_bar.import_button.isVisible()
+
+
+def test_import_offer(qtbot, make_window):
+    window = make_window([make_info(flags=flags_with("--new-thing"))])
+    assert not window.command_bar.import_button.isVisible()
+    import_text(
+        qtbot, window, "PROTON_LOG=1 gamescope -W 1920 --new-thing 3 -- mangohud %command% -dx11"
+    )
     assert window.option_widget("output_width").value() == 1920
     assert window.state().extra_flags == {"--new-thing": "3"}
     assert window.command_bar.other_launch_options.text() == (
         "PROTON_LOG=1 mangohud %command% -dx11"
     )
-    assert not window.command_bar.import_button.isVisible()
     assert window.command_text() == (
         "PROTON_LOG=1 gamescope -W 1920 --new-thing 3 -- mangohud %command% -dx11"
     )
+
+
+def test_import_flag_not_in_help(qtbot, window):
+    """Kept in the state (and shown as unused), but never emitted."""
+    import_text(qtbot, window, "gamescope -W 1920 --new-thing 3 -- %command%")
+    assert window.state().extra_flags == {"--new-thing": "3"}
+    assert window.command_text() == "gamescope -W 1920 -- %command%"
+    window.show_advanced(True)
+    texts = [w.text() for w in window.unknown_section.findChildren(QLabel)]
+    assert any("not used" in t.lower() for t in texts)
+
+
+def test_set_state_keeps_invalid_values(window):
+    """A profile value the form cannot show (e.g. a removed choice) is kept, not emitted."""
+    state = State(values={"filter": "removed-choice", "output_width": 1920})
+    window.set_state(state)
+    assert window.state() == state
+    assert window.option_widget("filter").value() is None
+    assert window.command_text() == "gamescope -W 1920 -- %command%"
+    marker = window.option_widget("filter").issue_marker
+    assert marker.isVisible()
+    assert "removed-choice" in marker.toolTip()
 
 
 def test_import_plain(qtbot, window):
@@ -199,9 +233,7 @@ def test_import_plain(qtbot, window):
 
 
 def test_unknown_options_section(make_window):
-    flags = dict(parse_help(FIXTURE))
-    flags["--new-flag"] = HelpFlag("--new-flag", None, (), "Does something brand new")
-    win = make_window([make_info(flags=flags)])
+    win = make_window([make_info(flags=flags_with("--new-flag"))])
     section = win.unknown_section
     assert not section.isVisible()
     win.show_advanced(True)
