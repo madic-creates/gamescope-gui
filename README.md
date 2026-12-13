@@ -29,7 +29,7 @@ With pipx:
 pipx install git+https://github.com/madic-creates/gamescope-gui
 ```
 
-On Arch Linux, use the PKGBUILD in `packaging/aur/` (an AUR package is planned):
+On Arch Linux, use the PKGBUILD in `packaging/aur/`. It builds the package `gamescope-gui-git` from the latest `main` branch (an AUR package is planned):
 
 ```
 cd packaging/aur && makepkg -si

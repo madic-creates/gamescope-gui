@@ -1,25 +1,33 @@
 # Maintainer: madic-creates
-pkgname=gamescope-gui
-pkgver=0.1.0
+_pkgname=gamescope-gui
+pkgname=gamescope-gui-git
+pkgver=0.1.0.r0.gea5edbf
 pkgrel=1
-pkgdesc='GUI that builds gamescope launch options for Steam'
+pkgdesc='GUI that builds gamescope launch options for Steam (git main)'
 arch=('any')
 url='https://github.com/madic-creates/gamescope-gui'
 license=('MIT')
 depends=('python' 'pyside6' 'python-yaml')
-makedepends=('python-build' 'python-installer' 'python-hatchling')
+makedepends=('git' 'python-build' 'python-installer' 'python-hatchling')
 optdepends=('gamescope: the compositor this tool configures')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# SKIP until the first release tarball exists; then run `updpkgsums`.
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+source=("$_pkgname::git+$url.git#branch=main")
+# A git source has no fixed checksum.
 sha256sums=('SKIP')
 
+pkgver() {
+  cd "$_pkgname"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
 build() {
-  cd "$pkgname-$pkgver"
+  cd "$_pkgname"
   python -m build --wheel --no-isolation
 }
 
 package() {
-  cd "$pkgname-$pkgver"
+  cd "$_pkgname"
   python -m installer --destdir="$pkgdir" dist/*.whl
   install -Dm644 src/gamescope_gui/data/gamescope-gui.desktop \
     "$pkgdir/usr/share/applications/gamescope-gui.desktop"
