@@ -474,7 +474,10 @@ def test_fit_button_on_shape_mismatch(make_window):
     win = make_window(monitor=Monitor(3440, 1440, 144))
     button = win.resolution_helper.fit_button
     assert button.isHidden()
-    win.set_state(State(values={"nested_width": 2560, "nested_height": 1440}))
+    game = {"nested_width": 2560, "nested_height": 1440}
+    win.set_state(State(values=game))
+    assert button.isHidden()  # Auto already keeps the proportions.
+    win.set_state(State(values=dict(game, scaler="stretch")))
     assert not button.isHidden()
     button.click()
     assert win.state().values["scaler"] == "fit"
@@ -496,3 +499,11 @@ def test_issue_marker_does_not_shift_editor(window, qtbot):
     qtbot.wait(10)
     assert widget.issue_marker.isVisible()
     assert widget.editor.geometry() == before
+
+
+def test_explanation_lists_choices(window):
+    window.explanation.show_option(window.option_widget("scaler").option)
+    text = window.explanation.text()
+    for label in ("Auto", "Integer", "Fit", "Fill", "Stretch"):
+        assert f"{label}:" in text
+    assert "Same as Fit" in text

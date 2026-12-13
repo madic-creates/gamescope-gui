@@ -122,35 +122,50 @@
   short: -S
   type: enum
   label: Scaling mode
-  summary: How the game image is fitted into the output size.
+  summary: How the game picture is fitted onto the screen when sizes or shapes differ.
   explanation: >-
-    When the game resolution and output resolution differ, or have a different shape,
-    this decides how the picture is placed: keep its proportions with black bars,
-    enlarge only by whole multiples, crop to fill, or stretch to fill.
+    gamescope scales in two steps. First the game's window is fitted into the game
+    resolution (game width and height), then the game resolution is fitted onto the output
+    (output width and height). The scaling mode decides what happens when the shapes do
+    not match, for example a 16:9 game resolution on a 21:9 monitor: keep the proportions
+    with black bars (Auto, Fit, Integer, Fill) or stretch the picture over the whole
+    screen (Stretch). Fill differs from Fit only in the first step, Integer only enlarges
+    by whole multiples.
   when_to_use: >-
-    Change it when a 4:3 or ultrawide game looks squashed or has bars you do not want,
-    or pick integer for crisp pixel-art games.
+    Leave it on Auto for black bars without distortion. Pick Stretch only if you prefer a
+    full screen over correct proportions, Integer for crisp pixel art, and Fill for a
+    game whose window has a different shape than the game resolution.
   category: Upscaling
   level: basic
   default: auto
   choices:
     - value: auto
       label: Auto
-      description: Let gamescope decide. Normally keeps the picture's proportions.
+      description: >-
+        The default. Keeps the proportions and fits the whole picture on screen, with black
+        bars where the shapes differ. Same as Fit, except that it respects the Maximum scale
+        factor option.
     - value: integer
       label: Integer
       description: >-
-        Enlarge only by whole multiples (2x, 3x). Pixels stay perfectly sharp, but
-        black borders are common.
+        Like Fit, but enlarges only by whole multiples (2x, 3x), so pixels stay perfectly
+        sharp. The leftover space becomes a black border, which can be wide.
     - value: fit
       label: Fit
-      description: Keep proportions and fit the whole picture on screen, with black bars if needed.
+      description: >-
+        Keeps the proportions and fits the whole picture on screen, with black bars where
+        the shapes differ. Ignores the Maximum scale factor option.
     - value: fill
       label: Fill
-      description: Keep proportions and fill the whole screen, cutting off the edges that do not fit.
+      description: >-
+        Enlarges the game's window until it covers the whole game resolution and cuts off
+        what sticks out. Only matters when the game's window has a different shape than the
+        game resolution. Onto the screen it still keeps black bars like Fit.
     - value: stretch
       label: Stretch
-      description: Fill the whole screen and ignore proportions. A 4:3 game will look wider.
+      description: >-
+        Fills the whole screen and ignores the proportions in both steps. A picture with a
+        different shape than the screen looks wider or squashed.
 
 - id: filter
   flag: --filter
@@ -642,12 +657,13 @@
   label: Maximum scale factor
   summary: Limit how many times the game image may be enlarged.
   explanation: >-
-    Caps the factor by which gamescope enlarges the game picture, for example 2 to never
-    scale more than double. The rest of the screen stays black. By default there is no
-    limit.
+    Caps how much gamescope enlarges the game's window to fill the game resolution, for
+    example 2 for at most double size; the rest stays black. Only works with Scaling mode
+    Auto (the default). It does not limit the second step, from the game resolution onto
+    the output. By default there is no limit.
   when_to_use: >-
-    Use it with very low resolution games when you prefer a smaller, sharper picture
-    over one stretched across a large screen.
+    Use it with games that open a very small window inside the game resolution, when you
+    prefer a smaller, sharper picture over an enlarged one.
   category: Advanced
   level: advanced
   min: 1

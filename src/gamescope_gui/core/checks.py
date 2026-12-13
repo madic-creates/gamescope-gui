@@ -94,15 +94,9 @@ def _shape_mismatch(options, state, ctx):
     if scaler == "stretch":
         severity = "warning"
         text = f"{shapes}, so Stretch makes the picture look distorted. Use Fit for black bars."
-    elif scaler == "fill":
-        severity = "info"
-        text = f"{shapes}, so Fill cuts off the edges that do not fit. Use Fit for black bars."
     else:
         severity = "info"
-        text = (
-            f"{shapes}. Set Scaling mode to Fit to be sure the picture keeps its proportions, "
-            "with black bars."
-        )
+        text = f"{shapes}. gamescope keeps the proportions and shows black bars."
     return [Issue(severity, text, ("scaler",))]
 
 

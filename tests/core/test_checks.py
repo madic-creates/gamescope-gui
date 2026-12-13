@@ -126,23 +126,19 @@ def shape_issues(values, monitor=WIDE):
     return [i for i in check(values, monitor=monitor) if "shape" in i.message]
 
 
-@pytest.mark.parametrize("scaler", [None, "auto"])
-def test_shape_mismatch_unset_scaler(scaler):
+@pytest.mark.parametrize("scaler", [None, "auto", "fill"])
+def test_shape_mismatch_keeps_proportions(scaler):
     values = dict(GAME_16_9, **({"scaler": scaler} if scaler else {}))
     [issue] = shape_issues(values)
     assert issue.severity == "info"
-    assert "16:9" in issue.message and "21:9" in issue.message and "Fit" in issue.message
+    assert "16:9" in issue.message and "21:9" in issue.message
+    assert "black bars" in issue.message
     assert issue.option_ids == ("scaler",)
 
 
 def test_shape_mismatch_stretch_warns():
     [issue] = shape_issues(dict(GAME_16_9, scaler="stretch"))
     assert issue.severity == "warning" and "distorted" in issue.message
-
-
-def test_shape_mismatch_fill_cuts():
-    [issue] = shape_issues(dict(GAME_16_9, scaler="fill"))
-    assert "cuts off the edges" in issue.message
 
 
 @pytest.mark.parametrize("scaler", ["fit", "integer"])

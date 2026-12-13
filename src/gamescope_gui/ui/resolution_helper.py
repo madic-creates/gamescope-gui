@@ -57,8 +57,8 @@ class ResolutionHelper(QWidget):
 
         self.fit_button = QPushButton("Keep proportions (Fit)")
         self.fit_button.setToolTip(
-            "Game and output have a different shape. Set the scaling mode to Fit so the "
-            "picture keeps its proportions, with black bars instead of stretching."
+            "Game and output have a different shape and Stretch distorts the picture. Set the "
+            "scaling mode to Fit so it keeps its proportions, with black bars."
         )
         self.fit_button.clicked.connect(self.fit_requested)
         self.fit_button.hide()
@@ -87,7 +87,7 @@ class ResolutionHelper(QWidget):
             and min(*game, *output) > 0
             and not same_shape(game, output)
         )
-        self.fit_button.setVisible(mismatch and scaler not in ("fit", "integer"))
+        self.fit_button.setVisible(mismatch and scaler == "stretch")
 
     def _chosen(self, index: int) -> None:
         size = self.suggest.itemData(index, _SIZE_ROLE)

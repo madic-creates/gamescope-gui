@@ -39,6 +39,14 @@ class ExplanationPanel(QWidget):
             f"<p>{escape(option.explanation)}</p>",
             f"<p><b>When to use:</b> {escape(option.when_to_use)}</p>",
         ]
+        if option.choices:
+            items = "".join(
+                f"<li><b>{escape(c.label)}:</b> {escape(c.description)}</li>"
+                for c in option.choices
+                if c.description
+            )
+            if items:
+                parts.append(f"<p><b>Choices:</b></p><ul>{items}</ul>")
         if option.warnings:
             items = "".join(f"<li>{escape(w)}</li>" for w in option.warnings)
             parts.append(f"<p><b>Warnings:</b></p><ul>{items}</ul>")
