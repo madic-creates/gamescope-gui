@@ -485,3 +485,14 @@ def test_wide_bars_preset_in_window(make_window):
     win = make_window(monitor=Monitor(3440, 1440, 144))
     win.apply_preset("wide_bars")
     assert "gamescope -W 3440 -H 1440 -w 2560 -h 1440 -S fit -f" in win.command_text()
+
+
+def test_issue_marker_does_not_shift_editor(window, qtbot):
+    widget = window.option_widget("scaler")
+    window.show()
+    qtbot.wait(10)
+    before = widget.editor.geometry()
+    widget.set_issues(["Something to look at"])
+    qtbot.wait(10)
+    assert widget.issue_marker.isVisible()
+    assert widget.editor.geometry() == before

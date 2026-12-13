@@ -42,7 +42,6 @@ class OptionWidget(QWidget):
         self._suggestion: Any | None = None
         self._last: Any | None = None
         self.label = QLabel(option.label)
-        self.label.setMinimumWidth(200)
         self.editor = self._make_editor()
         self.clear_button = QToolButton()
         self.clear_button.setText("Clear")
@@ -52,10 +51,17 @@ class OptionWidget(QWidget):
         icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning)
         self.issue_marker.setPixmap(icon.pixmap(16, 16))
         self.issue_marker.hide()
+        # The marker shares the label's fixed-width column, so showing it never moves the editor.
+        label_box = QWidget()
+        label_box.setMinimumWidth(200)
+        label_row = QHBoxLayout(label_box)
+        label_row.setContentsMargins(0, 0, 0, 0)
+        label_row.addWidget(self.label)
+        label_row.addWidget(self.issue_marker)
+        label_row.addStretch(1)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.issue_marker)
-        layout.addWidget(self.label)
+        layout.addWidget(label_box)
         layout.addWidget(self.editor, 1)
         self._add_extra_buttons(layout)
         layout.addWidget(self.clear_button)
@@ -89,7 +95,7 @@ class OptionWidget(QWidget):
         self._show_suggestion()
 
     def set_issues(self, messages: list[str]) -> None:
-        """Show a warning marker next to the label with the messages as its tooltip."""
+        """Show a warning marker after the label with the messages as its tooltip."""
         self.issue_marker.setToolTip("\n\n".join(messages))
         self.issue_marker.setVisible(bool(messages))
 
