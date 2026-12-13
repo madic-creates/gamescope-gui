@@ -112,7 +112,9 @@ def _parse_option(raw: Any) -> Option:
         if key not in raw:
             raise SchemaError(f"option '{oid}': missing field '{key}'")
     if raw["type"] not in TYPES:
-        raise SchemaError(f"option '{oid}': field 'type' must be one of {TYPES}, got {raw['type']!r}")
+        raise SchemaError(
+            f"option '{oid}': field 'type' must be one of {TYPES}, got {raw['type']!r}"
+        )
     if raw["level"] not in LEVELS:
         raise SchemaError(f"option '{oid}': field 'level' must be one of {LEVELS}")
     if raw["category"] not in CATEGORIES:
@@ -125,6 +127,12 @@ def _parse_option(raw: Any) -> Option:
     choices = _parse_choices(oid, raw["choices"]) if "choices" in raw else ()
     if raw["type"] == "enum" and not choices:
         raise SchemaError(f"option '{oid}': enum type requires non-empty field 'choices'")
+    if raw["type"] == "enum" and "default" in raw:
+        allowed = [c.value for c in choices]
+        if raw["default"] not in allowed:
+            raise SchemaError(
+                f"option '{oid}': field 'default' {raw['default']!r} is not one of {allowed}"
+            )
     for key in ("warnings", "requires"):
         if key in raw and not isinstance(raw[key], list):
             raise SchemaError(f"option '{oid}': field '{key}' must be a list")
@@ -141,7 +149,10 @@ def load_options(path: Path | None = None) -> list[Option]:
         text = (resources.files("gamescope_gui") / "data" / "options.yaml").read_text("utf-8")
     else:
         text = Path(path).read_text("utf-8")
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise SchemaError(f"options file is not valid YAML: {exc}") from exc
     if not isinstance(data, list):
         raise SchemaError("options file must contain a list of options")
     options = [_parse_option(item) for item in data]

@@ -1,3 +1,10 @@
+# Option data for gamescope 3.17.
+# Sources: `gamescope --help` (tests/fixtures/help-3.17.0.txt), the gamescope README,
+# the Arch Wiki Gamescope page and the 3.17.0 source (src/main.cpp, src/steamcompmgr.cpp).
+# Order matters: the command line is emitted in this order.
+
+# ---------------------------------------------------------------- Resolution
+
 - id: output_width
   flag: --output-width
   short: -W
@@ -7,15 +14,133 @@
   explanation: >-
     Gamescope renders the game at one size and then scales it to the output size.
     This sets the output size, which is normally your monitor's native width.
-    Leave it empty to let gamescope pick the monitor's resolution itself.
+    If you leave both output width and height empty, gamescope uses its own default
+    (often a small 1280x720 window) rather than your monitor's resolution.
   when_to_use: >-
-    Set it when you want gamescope to output at a specific resolution, for example
-    when running inside a window or when the automatic choice is wrong.
+    Almost always: set it to your monitor's width so the picture fills the screen sharply.
   category: Resolution
   level: basic
   min: 1
   step: 1
   detect_default: monitor_width
+  warnings:
+    - >-
+      When gamescope drives the display directly (no desktop running), the display's
+      own mode is used and this value is ignored.
+
+- id: output_height
+  flag: --output-height
+  short: -H
+  type: int
+  label: Output height
+  summary: Height in pixels of the image gamescope sends to your screen.
+  explanation: >-
+    The vertical half of the output size. Together with output width it decides how big
+    the gamescope window or screen image is. If you set only the height, gamescope
+    assumes a 16:9 shape and works out the width itself.
+  when_to_use: >-
+    Almost always: set it to your monitor's height, together with output width.
+  category: Resolution
+  level: basic
+  min: 1
+  step: 1
+  detect_default: monitor_height
+
+- id: nested_width
+  flag: --nested-width
+  short: -w
+  type: int
+  label: Game width
+  summary: Width in pixels the game itself renders at.
+  explanation: >-
+    This is the resolution the game sees and renders at, separate from what ends up on
+    your screen. A lower game resolution means less work for the GPU and higher frame
+    rates; gamescope then enlarges the image to the output size. If left empty, the game
+    renders at the output size.
+  when_to_use: >-
+    Set it lower than your output width to gain performance and let an upscaler (FSR, NIS)
+    restore sharpness, or to give an old game a resolution it supports.
+  category: Resolution
+  level: basic
+  min: 1
+  step: 1
+
+- id: nested_height
+  flag: --nested-height
+  short: -h
+  type: int
+  label: Game height
+  summary: Height in pixels the game itself renders at.
+  explanation: >-
+    The vertical half of the game's render resolution. If you set only the height,
+    gamescope assumes a 16:9 shape and works out the game width itself, so
+    720 becomes 1280x720.
+  when_to_use: >-
+    Set it together with game width, for example 720 or 1080 on a 1440p or 4K monitor
+    to raise frame rates.
+  category: Resolution
+  level: basic
+  min: 1
+  step: 1
+
+- id: nested_refresh
+  flag: --nested-refresh
+  short: -r
+  type: int
+  label: Game refresh rate
+  summary: Refresh rate in Hz that gamescope presents to the game.
+  explanation: >-
+    Tells the game which refresh rate its virtual screen has, and gamescope paces frames
+    to match. With vsync on in the game, this acts as a frame rate cap. It usually makes
+    sense to set it to your monitor's refresh rate.
+  when_to_use: >-
+    Set it to your monitor's refresh rate (for example 144) so games offer and use it,
+    or lower (for example 30) to cap a game's frame rate for smoother pacing or less heat.
+  category: Frame rate
+  level: basic
+  min: 1
+  step: 1
+  detect_default: monitor_refresh
+  warnings:
+    - >-
+      Games that do not use vsync may ignore this and still render as fast as they can.
+
+# ----------------------------------------------------------------- Upscaling
+
+- id: scaler
+  flag: --scaler
+  short: -S
+  type: enum
+  label: Scaling mode
+  summary: How the game image is fitted into the output size.
+  explanation: >-
+    When the game resolution and output resolution differ, or have a different shape,
+    this decides how the picture is placed: keep its proportions with black bars,
+    enlarge only by whole multiples, crop to fill, or stretch to fill.
+  when_to_use: >-
+    Change it when a 4:3 or ultrawide game looks squashed or has bars you do not want,
+    or pick integer for crisp pixel-art games.
+  category: Upscaling
+  level: basic
+  default: auto
+  choices:
+    - value: auto
+      label: Auto
+      description: Let gamescope decide. Normally keeps the picture's proportions.
+    - value: integer
+      label: Integer
+      description: >-
+        Enlarge only by whole multiples (2x, 3x). Pixels stay perfectly sharp, but
+        black borders are common.
+    - value: fit
+      label: Fit
+      description: Keep proportions and fit the whole picture on screen, with black bars if needed.
+    - value: fill
+      label: Fill
+      description: Keep proportions and fill the whole screen, cutting off the edges that do not fit.
+    - value: stretch
+      label: Stretch
+      description: Fill the whole screen and ignore proportions. A 4:3 game will look wider.
 
 - id: filter
   flag: --filter
@@ -39,19 +164,89 @@
       description: Smooth blending between pixels. Soft but artifact free.
     - value: nearest
       label: Nearest
-      description: Hard pixel edges with no blending. Good for pixel art.
+      description: Hard pixel edges with no blending. Good for pixel art at whole-number scales.
     - value: fsr
       label: FSR
-      description: AMD FidelityFX Super Resolution. Sharper upscaling on any GPU.
+      description: AMD FidelityFX Super Resolution 1.0. Sharper upscaling on any GPU.
     - value: nis
       label: NIS
       description: NVIDIA Image Scaling. Sharper upscaling on any GPU.
     - value: pixel
       label: Pixel
-      description: Integer-friendly scaling that keeps pixels sharp at any size.
+      description: Keeps pixel art blocky but avoids uneven pixel sizes at odd scales.
     - value: sgsr
       label: SGSR
-      description: Snapdragon Game Super Resolution. Another sharp upscaler.
+      description: Snapdragon Game Super Resolution 1 with sharpening. Another sharp upscaler.
+  warnings:
+    - >-
+      Upscaling only happens when the game resolution is lower than the output
+      resolution. If both are the same, FSR, NIS and SGSR have nothing to do.
+
+- id: sharpness
+  flag: --sharpness
+  short: null
+  type: int
+  label: Upscaler sharpness
+  summary: How strongly FSR, NIS or SGSR sharpen the enlarged image.
+  explanation: >-
+    The sharp upscalers add a sharpening pass after enlarging the picture. The scale is
+    reversed: 0 is the strongest sharpening and 20 the weakest. Gamescope's default is 2.
+    Too much sharpening can make edges look grainy or haloed.
+  when_to_use: >-
+    Raise the number if FSR, NIS or SGSR looks over-sharpened or noisy; lower it if the
+    picture still looks soft.
+  category: Upscaling
+  level: basic
+  default: 2
+  min: 0
+  max: 20
+  step: 1
+  warnings:
+    - Has no effect with the linear, nearest or pixel filters.
+
+# ---------------------------------------------------------------- Frame rate
+
+- id: framerate_limit
+  flag: --framerate-limit
+  short: null
+  type: int
+  label: Frame rate limit
+  summary: Cap the game's frame rate to this many frames per second.
+  explanation: >-
+    Limits how many frames per second the game shows. Without variable refresh rate the
+    cap snaps to your refresh rate divided by a whole number, so on a 60 Hz screen a
+    limit of 25 becomes 30 fps. 0 means no limit.
+  when_to_use: >-
+    Use it to keep a game from running hotter or louder than needed, or to get steadier
+    frame pacing when the game cannot hold the full refresh rate.
+  category: Frame rate
+  level: basic
+  default: 0
+  min: 0
+  step: 1
+
+- id: adaptive_sync
+  flag: --adaptive-sync
+  short: null
+  type: bool
+  label: Variable refresh rate
+  summary: Turn on adaptive sync (FreeSync, G-Sync compatible) if the screen supports it.
+  explanation: >-
+    With variable refresh rate the monitor waits for each new frame instead of refreshing
+    at a fixed rate. That removes tearing and stutter when the frame rate moves around
+    below your monitor's maximum.
+  when_to_use: >-
+    Turn it on if your monitor supports FreeSync or G-Sync and it is enabled in the
+    monitor's own menu.
+  category: Frame rate
+  level: basic
+  default: false
+  warnings:
+    - >-
+      Inside a desktop window, whether variable refresh actually kicks in also depends on
+      your desktop compositor and its settings.
+
+# -------------------------------------------------------------------- Window
 
 - id: fullscreen
   flag: --fullscreen
@@ -67,3 +262,1230 @@
   category: Window
   level: basic
   default: false
+  warnings:
+    - >-
+      Switching to fullscreen later with the Super+F shortcut is known to cost
+      performance; starting fullscreen with this option avoids that.
+
+- id: borderless
+  flag: --borderless
+  short: -b
+  type: bool
+  label: Borderless window
+  summary: Open the gamescope window without a title bar or frame.
+  explanation: >-
+    Removes the window decorations (title bar and borders) from the gamescope window
+    while it stays a normal window on your desktop. Combined with an output size equal
+    to your monitor it looks almost like fullscreen.
+  when_to_use: >-
+    Use it when you want a clean window without decorations, for example on a second
+    monitor or with an ultrawide pillarboxed setup.
+  category: Window
+  level: basic
+  default: false
+
+- id: force_windows_fullscreen
+  flag: --force-windows-fullscreen
+  short: null
+  type: bool
+  label: Force game windows to full size
+  summary: Make every window inside gamescope as big as the game resolution.
+  explanation: >-
+    Some games open a window smaller than the resolution you gave gamescope, leaving
+    them tiny in a corner or surrounded by black. This forces windows inside gamescope
+    to take the full game resolution.
+  when_to_use: >-
+    Turn it on when a game or its launcher shows up small or misplaced inside the
+    gamescope window.
+  category: Window
+  level: basic
+  default: false
+  warnings:
+    - Launchers or dialogs that expect a small fixed size may look stretched or broken.
+
+# --------------------------------------------------------------------- Input
+
+- id: grab
+  flag: --grab
+  short: -g
+  type: bool
+  label: Grab keyboard
+  summary: Send all keyboard input to the game, including desktop shortcuts.
+  explanation: >-
+    While the gamescope window is focused, key combinations that your desktop would
+    normally catch (like the Super key or Alt+Tab) go to the game instead. Press
+    Super+G to toggle the grab while playing.
+  when_to_use: >-
+    Turn it on when a game needs keys that your desktop steals, or when you keep
+    triggering desktop shortcuts by accident.
+  category: Input
+  level: basic
+  default: false
+  warnings:
+    - You may not be able to Alt+Tab away until you press Super+G to release the grab.
+
+- id: force_grab_cursor
+  flag: --force-grab-cursor
+  short: null
+  type: bool
+  label: Always capture the mouse
+  summary: Keep the mouse locked to the game at all times.
+  explanation: >-
+    Gamescope normally switches between a free pointer and a captured, relative mouse
+    depending on whether the game shows a cursor. This keeps the mouse captured all the
+    time, which fixes games where the camera spins endlessly, stops turning, or the
+    cursor escapes the window.
+  when_to_use: >-
+    Turn it on if the camera in a first or third person game turns badly, stops at the
+    window edge, or the cursor leaves the game. Some Proton games need it.
+  category: Input
+  level: basic
+  default: false
+  warnings:
+    - In menus that need a visible pointer, the cursor may behave oddly.
+
+- id: mouse_sensitivity
+  flag: --mouse-sensitivity
+  short: -s
+  type: float
+  label: Mouse sensitivity
+  summary: Multiply mouse movement by this factor.
+  explanation: >-
+    Scales how far the pointer moves for a given hand movement, before the game sees it.
+    1.0 leaves it unchanged, 2.0 doubles it and 0.5 halves it. Useful when a lower game
+    resolution makes the mouse feel too fast or too slow.
+  when_to_use: >-
+    Change it if mouse speed feels wrong inside gamescope and the game has no sensitivity
+    setting of its own.
+  category: Input
+  level: basic
+  default: 1.0
+  min: 0.01
+  step: 0.1
+
+- id: hide_cursor_delay
+  flag: --hide-cursor-delay
+  short: -C
+  type: int
+  label: Hide cursor after (ms)
+  summary: Hide the mouse cursor after it has not moved for this many milliseconds.
+  explanation: >-
+    When you stop moving the mouse, gamescope hides the cursor after a while so it does
+    not sit in the middle of the picture. This sets that wait time in milliseconds;
+    gamescope's default is 10000 (10 seconds).
+  when_to_use: >-
+    Lower it if a leftover cursor annoys you in controller games, raise it if the cursor
+    disappears too quickly in menus.
+  category: Input
+  level: basic
+  default: 10000
+  min: 0
+  step: 500
+
+# ----------------------------------------------------------------------- HDR
+
+- id: hdr_enabled
+  flag: --hdr-enabled
+  short: null
+  type: bool
+  label: HDR output
+  summary: Send an HDR signal to the display.
+  explanation: >-
+    Lets games that support HDR show brighter highlights and richer colours. Without it,
+    HDR games are tone mapped down to normal (SDR) brightness. The game must also have
+    HDR turned on in its own settings.
+  when_to_use: >-
+    Turn it on if you have an HDR monitor or TV and play a game with an HDR mode.
+  category: HDR
+  level: basic
+  default: false
+  warnings:
+    - >-
+      Needs an HDR-capable display and the Gamescope WSI Vulkan layer so games can talk
+      HDR to gamescope. In a desktop window, your desktop must support HDR too.
+    - >-
+      HDR on Linux is still young and has many caveats; if colours look washed out or
+      wrong, turn it off again.
+
+- id: hdr_itm_enabled
+  flag: --hdr-itm-enabled
+  short: null
+  type: bool
+  label: Fake HDR for SDR games
+  summary: Convert normal SDR games to HDR (inverse tone mapping).
+  explanation: >-
+    Inverse tone mapping takes a game that only outputs normal (SDR) brightness and
+    expands it into HDR range, so bright parts get brighter. It is an estimate, not real
+    HDR, and only affects SDR games.
+  when_to_use: >-
+    Try it with an HDR display when an SDR game looks dull next to HDR content and you
+    prefer a punchier picture.
+  category: HDR
+  level: basic
+  default: false
+  requires: [hdr_enabled]
+  warnings:
+    - Can over-brighten UI and skies; the result depends a lot on the game.
+
+- id: hdr_sdr_content_nits
+  flag: --hdr-sdr-content-nits
+  short: null
+  type: int
+  label: SDR brightness in HDR (nits)
+  summary: How bright normal (SDR) content appears while HDR output is on.
+  explanation: >-
+    When the display runs in HDR mode, normal SDR content such as non-HDR games and
+    overlays has to be given a brightness. This sets it in nits; gamescope's default
+    is 400. Higher looks brighter, lower looks dimmer.
+  when_to_use: >-
+    Adjust it if SDR games or overlays look too dark or too glaring while HDR is on.
+  category: HDR
+  level: basic
+  default: 400
+  min: 1
+  step: 10
+  requires: [hdr_enabled]
+
+- id: hdr_itm_sdr_nits
+  flag: --hdr-itm-sdr-nits
+  short: null
+  type: int
+  label: Fake HDR input brightness (nits)
+  summary: The brightness gamescope assumes for SDR games before converting them to HDR.
+  explanation: >-
+    Inverse tone mapping needs to know how bright the original SDR picture is meant to
+    be. This is that starting point in nits; default 100, maximum 1000. Higher values
+    make the converted picture brighter overall.
+  when_to_use: >-
+    Fine-tune it only if the fake HDR conversion looks too dark or too bright overall.
+  category: HDR
+  level: basic
+  default: 100
+  min: 1
+  max: 1000
+  step: 10
+  requires: [hdr_itm_enabled]
+
+- id: hdr_itm_target_nits
+  flag: --hdr-itm-target-nits
+  short: null
+  type: int
+  label: Fake HDR peak brightness (nits)
+  summary: The brightest level the SDR-to-HDR conversion aims for.
+  explanation: >-
+    Sets the peak brightness in nits that inverse tone mapping stretches bright parts of
+    an SDR game up to; default 1000, maximum 10000. It works best when it matches what
+    your display can actually reach.
+  when_to_use: >-
+    Set it to your display's peak brightness (see its specs or HDR certification) when
+    using fake HDR.
+  category: HDR
+  level: basic
+  default: 1000
+  min: 1
+  max: 10000
+  step: 50
+  requires: [hdr_itm_enabled]
+
+# ------------------------------------------------------------------- Overlay
+
+- id: mangoapp
+  flag: --mangoapp
+  short: null
+  type: bool
+  label: MangoHud overlay
+  summary: Show the MangoHud performance overlay (FPS, temperatures, load).
+  explanation: >-
+    Starts mangoapp, the MangoHud overlay built for gamescope, on top of the game. It
+    shows frame rate, frame times and hardware stats, and can also show gamescope
+    details such as FSR or HDR status. It is configured with your normal MangoHud
+    config file.
+  when_to_use: >-
+    Turn it on when you want to see FPS or check performance while playing.
+  category: Overlay
+  level: basic
+  default: false
+  warnings:
+    - >-
+      Do not also run mangohud on the game or gamescope (for example "mangohud
+      %command%"); that is unsupported and a common cause of swapchain errors.
+    - Needs MangoHud (which includes mangoapp) to be installed.
+
+- id: steam
+  flag: --steam
+  short: -e
+  type: bool
+  label: Steam integration
+  summary: Let gamescope cooperate with the Steam client (overlay and related features).
+  explanation: >-
+    Turns on the integration gamescope uses in Steam's own gamescope session (Steam
+    Deck, Big Picture session), such as handling the Steam overlay and Steam's windows
+    inside gamescope. When launched from Steam it is also a known fix for games that
+    start stuttering after about 24 minutes.
+  when_to_use: >-
+    Turn it on if the Steam overlay (Shift+Tab) does not work inside gamescope, or if a
+    game starts stuttering after roughly 24 minutes of play.
+  category: Overlay
+  level: basic
+  default: false
+  warnings:
+    - >-
+      Built for Steam's dedicated gamescope session; on a normal desktop the results
+      vary, so turn it off again if windows or focus behave strangely.
+
+# ------------------------------------------------------------- Basic, system
+
+- id: expose_wayland
+  flag: --expose-wayland
+  short: null
+  type: bool
+  label: Allow Wayland apps
+  summary: Let native Wayland programs run inside gamescope.
+  explanation: >-
+    By default gamescope only offers an X11 (Xwayland) display, so every game runs
+    through X11. This additionally lets programs that speak Wayland directly connect to
+    gamescope, which some native Linux games and tools prefer.
+  when_to_use: >-
+    Turn it on for a native Wayland game or app that refuses to start or show up inside
+    gamescope. Most Windows games through Proton do not need it.
+  category: Advanced
+  level: basic
+  default: false
+  warnings:
+    - Programs may switch to their Wayland mode and behave differently than under X11.
+
+- id: backend
+  flag: --backend
+  short: null
+  type: enum
+  label: Display backend
+  summary: How gamescope shows its output (desktop window, full display, VR, none).
+  explanation: >-
+    Gamescope can draw into a window on your desktop, take over the display directly, or
+    show its output in VR. Auto picks Wayland on a Wayland desktop, SDL on an X11
+    desktop, and direct display control when no desktop is running.
+  when_to_use: >-
+    Leave it on auto unless gamescope fails to open, or you want a specific mode such
+    as the SDL window on a Wayland desktop or the SteamVR overlay.
+  category: Advanced
+  level: basic
+  default: auto
+  choices:
+    - value: auto
+      label: Auto
+      description: Pick the right backend for the current session (recommended).
+    - value: drm
+      label: DRM (direct display)
+      description: Take over the screen directly. Only works without another desktop running, e.g. from a TTY.
+    - value: sdl
+      label: SDL window
+      description: Open a normal window via SDL. Works on X11 and Wayland desktops.
+    - value: openvr
+      label: OpenVR
+      description: Show the output as an overlay in SteamVR.
+    - value: headless
+      label: Headless
+      description: No window and no screen output at all, for example for streaming or testing.
+    - value: wayland
+      label: Wayland window
+      description: Open a native Wayland window on a Wayland desktop.
+  warnings:
+    - >-
+      Not every gamescope build includes every backend; picking one that is missing makes
+      gamescope exit with "invalid value for --backend".
+
+- id: rt
+  flag: --rt
+  short: null
+  type: bool
+  label: Realtime priority
+  summary: Ask the system to give gamescope realtime CPU scheduling.
+  explanation: >-
+    Gives gamescope's threads realtime priority so other programs cannot delay it. This
+    can reduce stutter when the CPU is busy. Without the needed permission gamescope
+    falls back to normal priority.
+  when_to_use: >-
+    Try it if you see stutter while background tasks run and gamescope has been granted
+    the CAP_SYS_NICE capability.
+  category: Advanced
+  level: basic
+  default: false
+  warnings:
+    - >-
+      Needs CAP_SYS_NICE (for example via setcap on the gamescope binary). Doing that is
+      known to break the Steam overlay and makes some Vulkan environment variables
+      (such as GPU selection) be ignored.
+
+# ------------------------------------------------------------------ Advanced
+
+- id: max_scale
+  flag: --max-scale
+  short: -m
+  type: float
+  label: Maximum scale factor
+  summary: Limit how many times the game image may be enlarged.
+  explanation: >-
+    Caps the factor by which gamescope enlarges the game picture, for example 2 to never
+    scale more than double. The rest of the screen stays black. By default there is no
+    limit.
+  when_to_use: >-
+    Use it with very low resolution games when you prefer a smaller, sharper picture
+    over one stretched across a large screen.
+  category: Advanced
+  level: advanced
+  min: 1
+  step: 0.5
+
+- id: cursor
+  flag: --cursor
+  short: null
+  type: path
+  label: Custom cursor image
+  summary: Image file to use as the default mouse cursor.
+  explanation: >-
+    Replaces the plain default cursor that gamescope shows when a game does not set its
+    own cursor. Point it at an image file. Games that draw their own cursor are not
+    affected.
+  when_to_use: >-
+    Use it if the default cursor is invisible, ugly or hard to see in a specific game.
+  category: Advanced
+  level: advanced
+
+- id: ready_fd
+  flag: --ready-fd
+  short: -R
+  type: string
+  label: Ready notification
+  summary: Tell another program when gamescope has finished starting.
+  explanation: >-
+    Meant for scripts and session managers: gamescope writes to the given target once it
+    is up, so the caller knows it can continue. The help text calls it a file
+    descriptor; gamescope 3.17 opens the value as a path.
+  when_to_use: >-
+    Only when a script or launcher you wrote needs to wait for gamescope. Not useful in
+    Steam launch options.
+  category: Advanced
+  level: advanced
+
+- id: stats_path
+  flag: --stats-path
+  short: -T
+  type: path
+  label: Statistics file
+  summary: Write gamescope performance statistics to this file.
+  explanation: >-
+    Gamescope continuously writes internal statistics (such as frame timing information)
+    to the given file or pipe. Steam uses this in its own gamescope session; tools can
+    read it to analyse performance.
+  when_to_use: >-
+    Only when you have a tool that reads gamescope statistics or you are debugging
+    performance.
+  category: Advanced
+  level: advanced
+
+- id: xwayland_count
+  flag: --xwayland-count
+  short: null
+  type: int
+  label: Number of X11 servers
+  summary: How many separate X11 (Xwayland) displays gamescope creates.
+  explanation: >-
+    Gamescope normally starts one Xwayland display for the game. Steam's own session
+    uses a second one for the Steam client itself. Extra displays are only useful when
+    something is set up to use them.
+  when_to_use: >-
+    Rarely; leave it at 1 unless you are building a Steam-like session with several
+    clients.
+  category: Advanced
+  level: advanced
+  default: 1
+  min: 1
+  step: 1
+
+- id: prefer_vk_device
+  flag: --prefer-vk-device
+  short: null
+  type: string
+  label: Preferred GPU
+  summary: Which GPU gamescope uses for its own work, as vendor:device ID.
+  explanation: >-
+    On systems with more than one GPU, this picks the one gamescope uses for compositing
+    and scaling, given as a hexadecimal vendor:device ID such as 1002:7300 (you can find
+    it with "lspci -nn"). It does not by itself move the game to that GPU.
+  when_to_use: >-
+    Use it on laptops or desktops with two GPUs when gamescope picks the wrong one.
+  category: Advanced
+  level: advanced
+
+- id: force_composition_rotation
+  flag: --force-composition-rotation
+  short: null
+  type: bool
+  label: Rotate in software
+  summary: Always rotate the picture on the GPU instead of in the display hardware.
+  explanation: >-
+    On screens mounted sideways (common in handhelds), the picture has to be rotated.
+    Gamescope normally lets the display hardware do it if possible; this forces the
+    rotation to be done while compositing instead.
+  when_to_use: >-
+    Only if the picture is rotated wrongly or glitches on a handheld or rotated screen.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: force_orientation
+  flag: --force-orientation
+  short: null
+  type: enum
+  label: Built-in display orientation
+  summary: Rotate the built-in display to a fixed orientation.
+  explanation: >-
+    Overrides how gamescope thinks the internal screen is mounted, as used on handheld
+    PCs whose panel is physically sideways. It matters when gamescope drives the display
+    directly.
+  when_to_use: >-
+    Use it on a handheld whose picture appears sideways or upside down in a gamescope
+    session.
+  category: Advanced
+  level: advanced
+  choices:
+    - value: left
+      label: Left
+      description: Rotate a quarter turn to the left.
+    - value: right
+      label: Right
+      description: Rotate a quarter turn to the right.
+    - value: normal
+      label: Normal
+      description: No rotation.
+    - value: upsidedown
+      label: Upside down
+      description: Rotate by half a turn.
+
+- id: cursor_scale_height
+  flag: --cursor-scale-height
+  short: null
+  type: int
+  label: Cursor scale reference height
+  summary: Scale the cursor size with the output height, relative to this height.
+  explanation: >-
+    If set, the cursor grows or shrinks in proportion to the output height, using this
+    height as the point where it has its normal size. For example 720 makes the cursor
+    twice as big at 1440 pixels tall.
+  when_to_use: >-
+    Use it when the cursor looks tiny on a high resolution screen.
+  category: Advanced
+  level: advanced
+  min: 1
+  step: 1
+
+- id: virtual_connector_strategy
+  flag: --virtual-connector-strategy
+  short: null
+  type: enum
+  label: Virtual display strategy
+  summary: How gamescope creates virtual displays for apps and windows.
+  explanation: >-
+    An internal setting that decides whether gamescope shows everything on one virtual
+    display or creates separate ones, per Steam app or per window. It exists mainly for
+    Steam's own sessions and streaming; its exact effects are not documented.
+  when_to_use: >-
+    Leave it alone unless you know your setup needs a specific strategy.
+  category: Advanced
+  level: advanced
+  default: SingleApplication
+  choices:
+    - value: SingleApplication
+      label: Single application
+      description: One virtual display for everything (gamescope's default).
+    - value: SteamControlled
+      label: Steam controlled
+      description: Steam decides; still a single output.
+    - value: PerAppId
+      label: Per app
+      description: A separate virtual display per Steam app.
+    - value: PerWindow
+      label: Per window
+      description: A separate virtual display per window.
+  warnings:
+    - Gamescope silently ignores values it does not recognise.
+
+- id: sdr_gamut_wideness
+  flag: --sdr-gamut-wideness
+  short: null
+  type: float
+  label: SDR colour vividness
+  summary: Make normal (SDR) colours more vivid, from 0 to 1.
+  explanation: >-
+    Stretches the colours of normal SDR content towards the wider colour range of the
+    display. 0 keeps colours accurate, 1 makes them as vivid as possible. Valve uses
+    this on the Steam Deck LCD for a warmer, more saturated look.
+  when_to_use: >-
+    Try it if colours look dull and you prefer a more saturated picture over accurate
+    colours.
+  category: Advanced
+  level: advanced
+  min: 0
+  max: 1
+  step: 0.05
+
+- id: nested_unfocused_refresh
+  flag: --nested-unfocused-refresh
+  short: -o
+  type: int
+  label: Background refresh rate
+  summary: Frame rate cap for the game while its window is not focused.
+  explanation: >-
+    When you switch to another window, gamescope can slow the game down to this many
+    frames per second to save power and free the GPU for other work. By default there
+    is no separate limit.
+  when_to_use: >-
+    Use it if you often alt-tab away from a running game and want it to use less power
+    in the background.
+  category: Advanced
+  level: advanced
+  min: 1
+  step: 1
+
+- id: display_index
+  flag: --display-index
+  short: null
+  type: int
+  label: Monitor number
+  summary: Which monitor the gamescope window opens on, counting from 0.
+  explanation: >-
+    In a desktop window, picks the monitor gamescope uses, where 0 is the first monitor,
+    1 the second and so on. Useful together with fullscreen on multi-monitor setups.
+  when_to_use: >-
+    Use it when gamescope keeps opening on the wrong monitor.
+  category: Advanced
+  level: advanced
+  default: 0
+  min: 0
+  step: 1
+  warnings:
+    - The numbering comes from the windowing system and may not match your desktop settings.
+
+- id: prefer_output
+  flag: --prefer-output
+  short: -O
+  type: string
+  label: Preferred outputs
+  summary: Comma-separated list of screen connectors to use, in order of preference.
+  explanation: >-
+    When gamescope drives the display directly, this picks which connected screen it
+    uses, by connector name, for example DP-1,HDMI-A-1. The first one that is connected
+    wins.
+  when_to_use: >-
+    Use it in a standalone gamescope session with several screens connected, to choose
+    the TV or monitor you want.
+  category: Advanced
+  level: advanced
+
+- id: default_touch_mode
+  flag: --default-touch-mode
+  short: null
+  type: enum
+  label: Touchscreen mode
+  summary: What a touch on a touchscreen does by default.
+  explanation: >-
+    Decides how touches are passed to games: only move the pointer (hover), act as a
+    left, right or middle click, or pass the touch through to the game as real touch
+    input.
+  when_to_use: >-
+    Use it on touchscreen devices when tapping in a game does the wrong thing.
+  category: Advanced
+  level: advanced
+  choices:
+    - value: "0"
+      label: Hover
+      description: Touch only moves the pointer.
+    - value: "1"
+      label: Left click
+      description: Touch acts as a left mouse click.
+    - value: "2"
+      label: Right click
+      description: Touch acts as a right mouse click.
+    - value: "3"
+      label: Middle click
+      description: Touch acts as a middle mouse click.
+    - value: "4"
+      label: Passthrough
+      description: Pass touches to the game as touch input.
+
+- id: generate_drm_mode
+  flag: --generate-drm-mode
+  short: null
+  type: enum
+  label: Display mode generation
+  summary: How gamescope creates display modes for refresh rates the screen does not list.
+  explanation: >-
+    When gamescope drives the display directly and needs a refresh rate the screen does
+    not advertise, it generates the timing itself. CVT uses the standard VESA timing
+    formula; fixed keeps the screen's existing timings and only adjusts what it must.
+  when_to_use: >-
+    Only if a standalone gamescope session shows a black screen or flicker at a custom
+    refresh rate; try the other method.
+  category: Advanced
+  level: advanced
+  choices:
+    - value: cvt
+      label: CVT
+      description: Standard VESA timing formula.
+    - value: fixed
+      label: Fixed
+      description: Keep the screen's base timings.
+
+- id: immediate_flips
+  flag: --immediate-flips
+  short: null
+  type: bool
+  label: Allow tearing
+  summary: Show new frames immediately, even mid-refresh, for lower latency.
+  explanation: >-
+    Lets gamescope put a new frame on screen right away instead of waiting for the next
+    refresh. That lowers input lag slightly but can cause visible tearing lines.
+  when_to_use: >-
+    Competitive games where the lowest possible input lag matters more than a clean
+    picture.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - Causes screen tearing.
+
+# VR (only with --backend openvr and a gamescope built with OpenVR support)
+
+- id: vr_overlay_key
+  flag: --vr-overlay-key
+  short: null
+  type: string
+  label: VR overlay key
+  summary: Internal SteamVR name (key) for gamescope's VR overlay.
+  explanation: >-
+    SteamVR identifies every overlay by a unique key. This sets the key gamescope's
+    overlay uses, so other SteamVR tools can find it or so two gamescope instances do
+    not clash.
+  when_to_use: >-
+    Only when running gamescope in SteamVR and you need a predictable or unique overlay key.
+  category: Advanced
+  level: advanced
+
+- id: vr_app_overlay_key
+  flag: --vr-app-overlay-key
+  short: null
+  type: string
+  label: VR overlay key for child apps
+  summary: SteamVR overlay key used for apps started inside gamescope.
+  explanation: >-
+    Like the VR overlay key, but for the overlays of programs launched inside gamescope.
+    Lets SteamVR tools tell those overlays apart from gamescope's own.
+  when_to_use: >-
+    Only for advanced SteamVR setups that need to address the child app overlays.
+  category: Advanced
+  level: advanced
+
+- id: vr_overlay_explicit_name
+  flag: --vr-overlay-explicit-name
+  short: null
+  type: string
+  label: VR overlay name (fixed)
+  summary: Always show this name for the gamescope overlay in SteamVR.
+  explanation: >-
+    Normally the overlay is named after the window title of the game. This forces it to
+    always use the name you give, which makes it easy to recognise in the SteamVR
+    dashboard.
+  when_to_use: >-
+    Use it when the overlay shows a confusing or changing name in SteamVR.
+  category: Advanced
+  level: advanced
+
+- id: vr_overlay_default_name
+  flag: --vr-overlay-default-name
+  short: null
+  type: string
+  label: VR overlay name (fallback)
+  summary: Name for the SteamVR overlay when the game has no window title.
+  explanation: >-
+    The overlay is named after the game's window title when there is one. This name is
+    used instead when the window has no title, so the overlay is never unnamed.
+  when_to_use: >-
+    Use it when the overlay appears without a name in SteamVR.
+  category: Advanced
+  level: advanced
+
+- id: vr_overlay_icon
+  flag: --vr-overlay-icon
+  short: null
+  type: path
+  label: VR overlay icon
+  summary: Image file used as the icon of the SteamVR overlay.
+  explanation: >-
+    Sets the small icon SteamVR shows for gamescope's overlay in its dashboard, so you
+    can spot it quickly among other overlays.
+  when_to_use: >-
+    Cosmetic; use it when you want a recognisable icon in the SteamVR dashboard.
+  category: Advanced
+  level: advanced
+
+- id: vr_overlay_show_immediately
+  flag: --vr-overlay-show-immediately
+  short: null
+  type: bool
+  label: Show VR overlay immediately
+  summary: Open and focus the VR overlay as soon as gamescope starts.
+  explanation: >-
+    Without this you may have to open the overlay from the SteamVR dashboard yourself.
+    With it, gamescope's overlay appears and takes focus right away.
+  when_to_use: >-
+    Use it when you start a game for VR and want to see it without extra clicks.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: vr_overlay_enable_control_bar
+  flag: --vr-overlay-enable-control-bar
+  short: null
+  type: bool
+  label: VR control bar
+  summary: Show SteamVR's control bar under the gamescope overlay.
+  explanation: >-
+    Adds the standard SteamVR control bar below the overlay, giving quick access to
+    common overlay controls while in VR.
+  when_to_use: >-
+    Use it if you want to manage the overlay from inside VR.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: vr_overlay_enable_control_bar_keyboard
+  flag: --vr-overlay-enable-control-bar-keyboard
+  short: null
+  type: bool
+  label: VR control bar keyboard button
+  summary: Add a keyboard button to the SteamVR control bar.
+  explanation: >-
+    Adds a button to the control bar that opens the SteamVR on-screen keyboard, so you
+    can type into the game without taking off the headset.
+  when_to_use: >-
+    Use it with the control bar when the game needs text input in VR.
+  category: Advanced
+  level: advanced
+  default: false
+  requires: [vr_overlay_enable_control_bar]
+
+- id: vr_overlay_enable_control_bar_close
+  flag: --vr-overlay-enable-control-bar-close
+  short: null
+  type: bool
+  label: VR control bar close button
+  summary: Add a close button to the SteamVR control bar.
+  explanation: >-
+    Adds a button to the control bar that closes the overlay from inside VR, without
+    using the SteamVR dashboard.
+  when_to_use: >-
+    Use it with the control bar if you want to close the overlay quickly in VR.
+  category: Advanced
+  level: advanced
+  default: false
+  requires: [vr_overlay_enable_control_bar]
+
+- id: vr_overlay_enable_click_stabilization
+  flag: --vr-overlay-enable-click-stabilization
+  short: null
+  type: bool
+  label: VR click stabilization
+  summary: Steady the pointer while clicking with a VR controller.
+  explanation: >-
+    Pressing a controller trigger tends to move the laser pointer slightly, so clicks
+    land next to small buttons. Click stabilization holds the pointer still while you
+    click.
+  when_to_use: >-
+    Use it when clicking small buttons in the overlay with a VR controller misses.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: vr_overlay_modal
+  flag: --vr-overlay-modal
+  short: null
+  type: bool
+  label: Modal VR overlay
+  summary: Make the VR overlay behave as a modal window.
+  explanation: >-
+    A modal overlay stays in front and keeps input to itself until it is closed, like a
+    dialog box on the desktop.
+  when_to_use: >-
+    Rarely; only when other overlays keep taking focus away from the game in VR.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: vr_overlay_physical_width
+  flag: --vr-overlay-physical-width
+  short: null
+  type: float
+  label: VR overlay width (metres)
+  summary: How wide the gamescope screen appears in VR, in metres.
+  explanation: >-
+    Sets the size of the virtual screen floating in VR. A larger width looks like a
+    bigger screen at the same distance.
+  when_to_use: >-
+    Use it when the virtual screen feels too small or too large.
+  category: Advanced
+  level: advanced
+  min: 0.1
+  step: 0.1
+
+- id: vr_overlay_physical_curvature
+  flag: --vr-overlay-physical-curvature
+  short: null
+  type: float
+  label: VR overlay curvature
+  summary: How strongly the virtual screen is curved in VR.
+  explanation: >-
+    Bends the virtual screen around you like a curved monitor. 0 is flat; larger values
+    curve it more, which can make the edges of a wide screen easier to read.
+  when_to_use: >-
+    Use it with a large virtual screen when the edges look distorted or far away.
+  category: Advanced
+  level: advanced
+  min: 0
+  step: 0.05
+
+- id: vr_overlay_physical_pre_curve_pitch
+  flag: --vr-overlay-physical-pre-curve-pitch
+  short: null
+  type: float
+  label: VR overlay tilt before curving
+  summary: Tilt of the virtual screen applied before it is curved.
+  explanation: >-
+    Tilts the virtual screen up or down before the curvature is applied, which changes
+    how the curved screen faces you. The exact unit is not documented by gamescope.
+  when_to_use: >-
+    Only to fine-tune a curved VR screen that looks tilted wrongly.
+  category: Advanced
+  level: advanced
+
+- id: vr_scrolls_speed
+  flag: --vr-scrolls-speed
+  short: null
+  type: float
+  label: VR trackpad scroll speed
+  summary: How fast trackpad scrolling on a VR controller scrolls.
+  explanation: >-
+    Sets how quickly content scrolls when you use the trackpad or thumbstick of a VR
+    controller as a mouse wheel. Default 8.0; higher scrolls faster.
+  when_to_use: >-
+    Use it if scrolling in the VR overlay is too slow or too fast.
+  category: Advanced
+  level: advanced
+  default: 8.0
+  min: 0.1
+  step: 0.5
+  warnings:
+    - >-
+      The gamescope 3.17 help text spells this flag "--vr-scrolls-speed", but gamescope
+      itself only accepts "--vr-scroll-speed" and exits with "unrecognized option" when
+      given this spelling.
+
+# Debug
+
+- id: disable_layers
+  flag: --disable-layers
+  short: null
+  type: bool
+  label: Disable hardware planes
+  summary: Always combine the picture on the GPU instead of using display hardware layers.
+  explanation: >-
+    When gamescope drives the display directly it can hand separate layers (game,
+    overlay, cursor) to the display hardware to save work. This turns that off and
+    composites everything on the GPU. Meant for troubleshooting.
+  when_to_use: >-
+    Only to test whether flicker or glitches in a standalone session come from the
+    display hardware layers.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - Can cost performance and add latency.
+
+- id: debug_layers
+  flag: --debug-layers
+  short: null
+  type: bool
+  label: Debug hardware planes
+  summary: Log debug information about display hardware layer use.
+  explanation: >-
+    Prints extra diagnostic output about how gamescope assigns layers to the display
+    hardware (libliftoff). Only useful for developers or bug reports.
+  when_to_use: >-
+    Only when a developer asks for this log in a bug report.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: debug_focus
+  flag: --debug-focus
+  short: null
+  type: bool
+  label: Debug window focus
+  summary: Log which window gamescope thinks has focus.
+  explanation: >-
+    Prints diagnostic output about how gamescope decides which window is shown and gets
+    input. Helpful when a launcher or game window stays hidden behind another one.
+  when_to_use: >-
+    Only for bug reports about the wrong window being shown or focused.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: synchronous_x11
+  flag: --synchronous-x11
+  short: null
+  type: bool
+  label: Synchronous X11
+  summary: Make every X11 call wait for its answer, for debugging.
+  explanation: >-
+    Forces gamescope's X11 connection to process requests one at a time so errors show
+    up exactly where they happen. This is slower and only meant for debugging.
+  when_to_use: >-
+    Only when debugging X11 errors in gamescope.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - Slows gamescope down.
+
+- id: debug_hud
+  flag: --debug-hud
+  short: null
+  type: bool
+  label: Debug HUD
+  summary: Draw a heads-up display with gamescope debug information on screen.
+  explanation: >-
+    Shows gamescope's internal debug information on top of the picture. It is aimed at
+    developers; for frame rate and performance stats the MangoHud overlay is more
+    useful.
+  when_to_use: >-
+    Only when investigating gamescope behaviour yourself.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: debug_events
+  flag: --debug-events
+  short: null
+  type: bool
+  label: Debug X11 events
+  summary: Log all X11 events gamescope receives.
+  explanation: >-
+    Prints every X11 event gamescope handles to the log. Produces a lot of output and is
+    only useful for developers tracking down window handling bugs.
+  when_to_use: >-
+    Only when a developer asks for this log in a bug report.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: force_composition
+  flag: --force-composition
+  short: null
+  type: bool
+  label: Always composite
+  summary: Never show game frames directly; always pass them through the compositor.
+  explanation: >-
+    Gamescope normally sends game frames straight to the screen when it can, which is
+    fastest. This forces every frame through its own compositing step instead. Mainly a
+    troubleshooting switch for flicker or display glitches.
+  when_to_use: >-
+    Only to test whether a display glitch comes from direct scan-out.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - Costs some GPU time and latency.
+
+- id: composite_debug
+  flag: --composite-debug
+  short: null
+  type: bool
+  label: Mark composited frames
+  summary: Draw markers in the screen corners whenever gamescope composites.
+  explanation: >-
+    Paints small markers in alternating corners of the screen on frames that gamescope
+    had to composite, so you can see when direct scan-out is not used.
+  when_to_use: >-
+    Only when checking whether gamescope composites or scans out directly.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: disable_color_management
+  flag: --disable-color-management
+  short: null
+  type: bool
+  label: Disable colour management
+  summary: Turn off gamescope's colour handling.
+  explanation: >-
+    Disables gamescope's colour management, which handles colour spaces, gamut and HDR
+    conversion. Colours are passed through without correction.
+  when_to_use: >-
+    Only to test whether wrong colours are caused by gamescope's colour management.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - HDR and colour adjustments may stop working.
+
+- id: disable_xres
+  flag: --disable-xres
+  short: null
+  type: bool
+  label: Disable XRes lookup
+  summary: Do not use the XRes extension to find which process owns a window.
+  explanation: >-
+    Gamescope uses the X11 XRes extension to find out which program a window belongs
+    to. This turns that lookup off, which may affect how gamescope recognises game
+    windows.
+  when_to_use: >-
+    Only for troubleshooting window detection problems.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: hdr_debug_force_support
+  flag: --hdr-debug-force-support
+  short: null
+  type: bool
+  label: Pretend HDR is supported
+  summary: Tell games HDR is available even if the display does not support it.
+  explanation: >-
+    Makes gamescope report HDR support to games even when the screen has none. HDR games
+    are still shown as SDR in that case. Meant for testing HDR code paths.
+  when_to_use: >-
+    Only for testing or for developers working on HDR.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: hdr_debug_force_output
+  flag: --hdr-debug-force-output
+  short: null
+  type: bool
+  label: Force HDR10 signal
+  summary: Always send an HDR10 signal, even to displays that do not support it.
+  explanation: >-
+    Forces gamescope to output HDR10 (PQ) regardless of what the screen supports. On a
+    screen without HDR this looks very wrong (washed out or garish colours).
+  when_to_use: >-
+    Only for testing, or for a display that supports HDR but does not report it.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - On a non-HDR display the picture will look very wrong.
+
+- id: hdr_debug_heatmap
+  flag: --hdr-debug-heatmap
+  short: null
+  type: bool
+  label: HDR brightness heatmap
+  summary: Replace the picture with a heatmap of HDR brightness.
+  explanation: >-
+    Shows a false-colour view of how bright each part of the picture is, in nits,
+    instead of the normal image. Useful to check whether a game really outputs HDR
+    highlights.
+  when_to_use: >-
+    Only to inspect HDR brightness; the game is not playable normally while it is on.
+  category: Advanced
+  level: advanced
+  default: false
+
+# Reshade
+
+- id: reshade_effect
+  flag: --reshade-effect
+  short: null
+  type: string
+  label: ReShade effect
+  summary: Apply a ReShade shader effect on top of the game picture.
+  explanation: >-
+    Runs a ReShade shader, such as a CRT or film grain effect, over everything gamescope
+    shows. Give the shader file name; gamescope looks in
+    /usr/share/gamescope/reshade/Shaders and ~/.local/share/gamescope/reshade/Shaders.
+    Only a subset of ReShade effects works.
+  when_to_use: >-
+    Use it for a visual effect like a CRT look without installing anything into the game.
+  category: Advanced
+  level: advanced
+  warnings:
+    - Adds latency and GPU load, because the effect runs on the main graphics queue.
+
+- id: reshade_technique_idx
+  flag: --reshade-technique-idx
+  short: null
+  type: int
+  label: ReShade technique number
+  summary: Which technique inside the ReShade effect file to use.
+  explanation: >-
+    A ReShade effect file can contain several techniques (variants). This picks one by
+    its position, starting at 0 for the first.
+  when_to_use: >-
+    Only when your ReShade effect file contains more than one technique.
+  category: Advanced
+  level: advanced
+  default: 0
+  min: 0
+  step: 1
+  requires: [reshade_effect]
+
+# Steam Deck and platform
+
+- id: mura_map
+  flag: --mura-map
+  short: null
+  type: path
+  label: Mura compensation map
+  summary: Display correction file for uneven brightness (Steam Deck OLED).
+  explanation: >-
+    Some panels, like the Steam Deck OLED, show slightly uneven brightness ("mura").
+    A per-device correction map evens this out. Give the path to that map file.
+  when_to_use: >-
+    Only on a Steam Deck with a matching mura map; SteamOS normally handles this itself.
+  category: Advanced
+  level: advanced
+
+- id: allow_deferred_backend
+  flag: --allow-deferred-backend
+  short: null
+  type: bool
+  label: Allow delayed backend start
+  summary: Let gamescope finish setting up its display backend later if it fails at first.
+  explanation: >-
+    If the display backend cannot start immediately (for example because the GPU is not
+    ready yet), gamescope keeps going and finishes setup later instead of exiting. The
+    gamescope developers note small correctness compromises.
+  when_to_use: >-
+    Only for session setups where gamescope starts before the display is ready.
+  category: Advanced
+  level: advanced
+  default: false
+
+- id: keep_alive
+  flag: --keep-alive
+  short: null
+  type: bool
+  label: Keep gamescope running
+  summary: Keep gamescope open after the game has exited.
+  explanation: >-
+    Normally gamescope closes as soon as the program it started ends. With this it
+    stays open, which matters when a launcher starts the real game as a separate
+    process and then exits.
+  when_to_use: >-
+    Use it when gamescope closes right after a launcher hands off to the game.
+  category: Advanced
+  level: advanced
+  default: false
+  warnings:
+    - From Steam, gamescope may then keep running after you quit; close it manually.
