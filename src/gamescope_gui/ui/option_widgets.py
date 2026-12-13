@@ -149,7 +149,7 @@ class BoolOptionWidget(OptionWidget):
 
 
 def _decimals(option: Option) -> int:
-    """At least 4 places, so values from a profile or an import (e.g. 0.125) survive."""
+    """At least 4 places, so values from a saved preset or an import (e.g. 0.125) survive."""
     places = 4
     for number in (option.step, option.min, option.max):
         if number is None:

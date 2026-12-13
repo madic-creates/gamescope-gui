@@ -4,18 +4,17 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -24,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gamescope_gui.core import profiles
+from gamescope_gui.core import user_presets
 from gamescope_gui.core.checks import RECOMMENDED_VERSION, CheckContext, Issue, run_checks
 from gamescope_gui.core.command import (
     build_command,
@@ -66,12 +65,16 @@ class MainWindow(QMainWindow):
         monitor: Monitor | None,
         env: Mapping[str, str],
         settings: QSettings | None = None,
+        user_presets_dir: Path | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("gamescope-gui")
         self.resize(1200, 900)
         self._options = options
-        self._presets = {p.id: p for p in presets}
+        self._builtin_presets = list(presets)
+        # None disables saving own presets (e.g. in tests that don't care about them).
+        self._user_presets_dir = user_presets_dir
+        self._presets: dict[str, Preset] = {}
         self._infos = infos
         self._monitor = monitor
         self._settings = settings
@@ -86,15 +89,17 @@ class MainWindow(QMainWindow):
         self._groups: dict[str, QGroupBox] = {}
 
         self.explanation = ExplanationPanel()
-        self.side_panel = SidePanel(presets)
+        self.side_panel = SidePanel()
+        self.side_panel.set_user_presets_enabled(user_presets_dir is not None)
+        self.side_panel.save_requested.connect(self._ask_save_preset)
+        self.side_panel.delete_requested.connect(self._ask_delete_preset)
+        self._reload_presets()
         self.side_panel.preset_clicked.connect(self.apply_preset)
         self.side_panel.preset_hovered.connect(
             lambda pid: self.explanation.show_preset(self._presets[pid])
         )
         self.side_panel.category_clicked.connect(self._scroll_to_category)
 
-        self.advanced_toggle = QCheckBox("Show advanced options")
-        self.advanced_toggle.toggled.connect(self.show_advanced)
         self.install_selector = QComboBox()
         self.install_selector.setToolTip(
             "Native and Flatpak Steam use different gamescope builds. Pick the Steam you "
@@ -109,10 +114,8 @@ class MainWindow(QMainWindow):
         install_row.addWidget(self.install_selector)
         install_box.setVisible(len(infos) > 1)
         header = QHBoxLayout()
-        header.addWidget(QLabel("<b>gamescope-gui</b>"))
         header.addStretch(1)
         header.addWidget(install_box)
-        header.addWidget(self.advanced_toggle)
 
         self.banner = QLabel()
         self.banner.setWordWrap(True)
@@ -136,6 +139,8 @@ class MainWindow(QMainWindow):
         self.command_bar.other_launch_options.textChanged.connect(self._other_changed)
         self.command_bar.reset_requested.connect(lambda: self.set_state(State()))
         self.command_bar.import_requested.connect(self._import_from_launch_options)
+        self.advanced_toggle = self.command_bar.advanced_toggle
+        self.advanced_toggle.toggled.connect(self.show_advanced)
 
         # The explanation panel's height is user-adjustable by dragging the splitter handle.
         self.form_splitter = QSplitter(Qt.Orientation.Vertical)
@@ -159,7 +164,6 @@ class MainWindow(QMainWindow):
         layout.addLayout(body, 1)
         layout.addWidget(self.command_bar)
         self.setCentralWidget(central)
-        self._build_profiles_menu()
 
         self.install_selector.currentIndexChanged.connect(self._select_install)
         saved_install = settings.value(_INSTALL_KEY, "", str) if settings else ""
@@ -204,14 +208,6 @@ class MainWindow(QMainWindow):
         self._widgets[option.id] = widget
         return widget
 
-    def _build_profiles_menu(self) -> None:
-        menu = self.menuBar().addMenu("Profiles")
-        menu.addAction("Save as...", self._ask_save_profile)
-        load_menu = menu.addMenu("Load")
-        delete_menu = menu.addMenu("Delete")
-        load_menu.aboutToShow.connect(lambda: self._fill_profiles(load_menu, self._ask_load))
-        delete_menu.aboutToShow.connect(lambda: self._fill_profiles(delete_menu, self._ask_delete))
-
     def _suggestion(self, option: Option) -> int | None:
         if self._monitor is None or option.detect_default is None:
             return None
@@ -242,7 +238,7 @@ class MainWindow(QMainWindow):
             widget.set_overridden(False)
         # Widgets decide valid values. Ids without a widget (options removed from the schema)
         # and values the form cannot show (e.g. a removed choice) stay in the state, unused,
-        # so saving a profile again loses nothing.
+        # so saving it as a preset again loses nothing.
         values = {
             k: v
             for k, v in state.values.items()
@@ -291,14 +287,17 @@ class MainWindow(QMainWindow):
         if self._settings is not None:
             self._settings.setValue(_SHOW_ADVANCED_KEY, show)
 
-    def save_profile(self, name: str) -> None:
-        profiles.save_profile(name, self.state())
+    def save_user_preset(self, name: str) -> None:
+        if self._user_presets_dir is None:
+            raise RuntimeError("saving own presets is disabled")
+        user_presets.save_user_preset(name, self.state(), self._user_presets_dir)
+        self._reload_presets()
 
-    def load_profile(self, name: str) -> None:
-        self.set_state(profiles.load_profile(name))
-
-    def delete_profile(self, name: str) -> None:
-        profiles.delete_profile(name)
+    def delete_user_preset(self, name: str) -> None:
+        if self._user_presets_dir is None:
+            raise RuntimeError("saving own presets is disabled")
+        user_presets.delete_user_preset(name, self._user_presets_dir)
+        self._reload_presets()
 
     # Install selection, availability and banners.
     def _select_install(self, index: int) -> None:
@@ -361,9 +360,9 @@ class MainWindow(QMainWindow):
     def _rebuild_unknown_section(self) -> None:
         rows = self._unknown_help_flags()
         listed = {f.long for f in rows}
-        # Extra flags from an import or a profile get a row too, so they can be edited.
+        # Extra flags from an import or a saved preset get a row too, so they can be edited.
         rows += [
-            HelpFlag(flag, None, (), "Added from your launch options or a profile.")
+            HelpFlag(flag, None, (), "Added from your launch options or a saved preset.")
             for flag in self._state.extra_flags
             if flag not in listed
         ]
@@ -457,30 +456,39 @@ class MainWindow(QMainWindow):
             self._settings.setValue(_SPLITTER_KEY, self.form_splitter.saveState())
         super().closeEvent(event)
 
-    # Profiles menu.
-    def _fill_profiles(self, menu: QMenu, handler) -> None:
-        menu.clear()
-        names = profiles.list_profiles()
-        for name in names:
-            menu.addAction(name, lambda n=name: handler(n))
-        if not names:
-            menu.addAction("(no saved profiles)").setEnabled(False)
+    # Own presets.
+    def _reload_presets(self) -> None:
+        own = (
+            user_presets.load_user_presets(self._options, self._user_presets_dir)
+            if self._user_presets_dir is not None
+            else []
+        )
+        all_presets = [*self._builtin_presets, *own]
+        self._presets = {p.id: p for p in all_presets}
+        self.side_panel.set_presets(all_presets)
 
-    def _ask_save_profile(self) -> None:
-        name, ok = QInputDialog.getText(self, "Save profile", "Profile name (e.g. a game):")
-        if ok and name.strip():
-            self._profile_action("save", lambda: self.save_profile(name.strip()))
+    def _ask_save_preset(self) -> None:
+        name, ok = QInputDialog.getText(
+            self, "Save as preset", "Name for your preset (e.g. the game it is for):"
+        )
+        name = name.strip()
+        if not ok or not name:
+            return
+        if user_presets.USER_PRESET_PREFIX + name in self._presets:
+            answer = QMessageBox.question(
+                self, "Save as preset", f"A preset named '{name}' exists. Replace it?"
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self._preset_action("save", lambda: self.save_user_preset(name))
 
-    def _ask_load(self, name: str) -> None:
-        self._profile_action("load", lambda: self.load_profile(name))
-
-    def _ask_delete(self, name: str) -> None:
-        answer = QMessageBox.question(self, "Delete profile", f"Delete the profile '{name}'?")
+    def _ask_delete_preset(self, name: str) -> None:
+        answer = QMessageBox.question(self, "Delete preset", f"Delete your preset '{name}'?")
         if answer == QMessageBox.StandardButton.Yes:
-            self._profile_action("delete", lambda: self.delete_profile(name))
+            self._preset_action("delete", lambda: self.delete_user_preset(name))
 
-    def _profile_action(self, verb: str, action) -> None:
+    def _preset_action(self, verb: str, action) -> None:
         try:
             action()
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Profiles", f"Could not {verb} the profile: {exc}")
+            QMessageBox.warning(self, "Presets", f"Could not {verb} the preset: {exc}")

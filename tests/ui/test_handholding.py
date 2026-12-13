@@ -9,7 +9,7 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QCheckBox, QLabel
 
 from gamescope_gui import __main__ as app_main
-from gamescope_gui.core import profiles
+from gamescope_gui.core import user_presets
 from gamescope_gui.core.detect import FLATPAK_EXTENSION_INSTALL, GamescopeInfo, SteamInstall
 from gamescope_gui.core.helpparse import HelpFlag, parse_help
 from gamescope_gui.core.presets import load_presets
@@ -38,9 +38,9 @@ def make_info(install=SteamInstall.NATIVE, flags=None, version=(3, 17, 0)):
 
 @pytest.fixture
 def make_window(qtbot, options, presets):
-    def make(infos=None, env=None, settings=None, monitor=MONITOR):
+    def make(infos=None, env=None, settings=None, monitor=MONITOR, user_presets_dir=None):
         infos = [make_info()] if infos is None else infos
-        win = MainWindow(options, presets, infos, monitor, env or {}, settings)
+        win = MainWindow(options, presets, infos, monitor, env or {}, settings, user_presets_dir)
         qtbot.addWidget(win)
         win.show()
         return win
@@ -214,7 +214,7 @@ def test_import_flag_not_in_help(qtbot, window):
 
 
 def test_set_state_keeps_invalid_values(window):
-    """A profile value the form cannot show (e.g. a removed choice) is kept, not emitted."""
+    """A saved value the form cannot show (e.g. a removed choice) is kept, not emitted."""
     state = State(values={"filter": "removed-choice", "output_width": 1920})
     window.set_state(state)
     assert window.state() == state
@@ -278,23 +278,72 @@ def test_state_restored(make_window, tmp_path):
     assert again.option_widget("filter").value() == "fsr"
 
 
-def test_profiles(window, tmp_path, monkeypatch):
-    monkeypatch.setattr(profiles, "profiles_dir", lambda: tmp_path)
-    state = State(values={"output_width": 1920, "output_height": 1080}, extra_flags={"--x": ""})
-    window.set_state(state)
-    window.save_profile("Test")
-    assert profiles.list_profiles() == ["Test"]
-    window.set_state(State())
-    assert window.state() == State()
-    window.load_profile("Test")
-    assert window.state() == state
-    assert window.option_widget("output_width").value() == 1920
-    window.delete_profile("Test")
-    assert profiles.list_profiles() == []
+def preset_names(window):
+    view = window.side_panel.presets
+    return [view.item(i).text() for i in range(view.count())]
 
 
-def test_startup_path(qtbot, monkeypatch):
+def test_user_preset_save_apply_delete(make_window, tmp_path):
+    win = make_window(user_presets_dir=tmp_path)
+    assert win.side_panel.save_button.isVisible()
+    state = State(
+        values={"output_width": 1920, "output_height": 1080},
+        extra_flags={"--x": ""},
+        other_launch_options="mangohud %command%",
+    )
+    win.set_state(state)
+    win.save_user_preset("Elden Ring")
+    assert user_presets.list_user_preset_names(tmp_path) == ["Elden Ring"]
+    assert "Elden Ring" in preset_names(win)
+
+    win.set_state(State())
+    win.apply_preset("user:Elden Ring")
+    assert win.state() == state
+    assert win.option_widget("output_width").value() == 1920
+    assert "Your saved preset" in win.explanation.text()
+
+    win.delete_user_preset("Elden Ring")
+    assert user_presets.list_user_preset_names(tmp_path) == []
+    assert "Elden Ring" not in preset_names(win)
+
+
+def test_user_presets_loaded_at_start(make_window, tmp_path):
+    user_presets.save_user_preset("Mine", State(values={"fullscreen": True}), tmp_path)
+    win = make_window(user_presets_dir=tmp_path)
+    assert preset_names(win)[-1] == "Mine"
+
+
+def test_delete_button_only_for_user_presets(make_window, qtbot, tmp_path):
+    user_presets.save_user_preset("Mine", State(values={"fullscreen": True}), tmp_path)
+    win = make_window(user_presets_dir=tmp_path)
+    view = win.side_panel.presets
+    view.setCurrentRow(0)
+    assert not win.side_panel.delete_button.isEnabled()
+    view.setCurrentRow(view.count() - 1)
+    assert win.side_panel.delete_button.isEnabled()
+
+
+def test_user_presets_hidden_without_directory(window):
+    assert not window.side_panel.save_button.isVisible()
+    assert not window.side_panel.delete_button.isVisible()
+
+
+def test_no_profiles_menu_and_no_title_label(window):
+    titles = [a.text() for a in window.menuBar().actions()]
+    assert "Profiles" not in titles
+    assert window.windowTitle() == "gamescope-gui"
+    assert not [lbl for lbl in window.findChildren(QLabel) if "gamescope-gui" in lbl.text()]
+
+
+def test_advanced_toggle_next_to_copy_and_reset(window):
+    bar = window.command_bar
+    assert bar.isAncestorOf(window.advanced_toggle)
+    assert window.advanced_toggle.parentWidget() is bar.copy_button.parentWidget()
+
+
+def test_startup_path(qtbot, monkeypatch, tmp_path):
     """main() builds the window through create_window; it must load presets for real."""
+    monkeypatch.setattr(user_presets, "user_presets_dir", lambda: tmp_path)
     monkeypatch.setattr(app_main, "detect_installs", lambda: [SteamInstall.NATIVE])
     monkeypatch.setattr(app_main, "probe_gamescope", lambda install: make_info(install))
     win = app_main.create_window(settings=None, env={})
@@ -332,7 +381,7 @@ def test_import_unconvertible_value_marked_not_duplicated(qtbot, window):
     assert window.command_text() == "gamescope -r 60 -- %command%"
 
 
-def test_profile_integral_float_coerced(window):
+def test_saved_integral_float_coerced(window):
     window.set_state(State(values={"output_width": 1920.0}))
     assert window.option_widget("output_width").value() == 1920
     assert window.command_text() == "gamescope -W 1920 -- %command%"

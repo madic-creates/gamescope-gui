@@ -67,7 +67,7 @@ One entry per gamescope option. Fields:
 - `since` / `until` (gamescope version range), `requires` (other option ids, e.g. `--hdr-itm-enabled` requires `--hdr-enabled`)
 - `detect_default` (optional hook name, e.g. `monitor_width`, `monitor_refresh`)
 
-Detected values are **suggestions, not set values** (my call): they appear as placeholder text and in a "Use my monitor" button, but an untouched form emits nothing for them. A preset that needs them (e.g. FSR needs the output resolution) explicitly sets them from the detected monitor, which makes them real values. Plausibility checks treat detected-but-unset values as known for comparison purposes. Profiles store only real values, so loading one on another monitor never silently changes it.
+Detected values are **suggestions, not set values** (my call): they appear as placeholder text and in a "Use my monitor" button, but an untouched form emits nothing for them. A preset that needs them (e.g. FSR needs the output resolution) explicitly sets them from the detected monitor, which makes them real values. Plausibility checks treat detected-but-unset values as known for comparison purposes. Saved user presets store only real values, so applying one on another monitor never silently changes it.
 
 The schema is validated on load (unknown fields, bad types) so a broken PR fails tests, not the app.
 
@@ -149,7 +149,7 @@ Implemented in code, each with a severity (info/warning) and a message shown in 
 ### Persistence
 
 - The last state is restored on start (Qt `QSettings`).
-- Users can save named profiles (e.g. "Elden Ring") and load them again; stored as JSON in `~/.config/gamescope-gui/`. My call: keeps it useful for people who set up several games.
+- Users can save the current settings as their own preset (e.g. "Elden Ring"); it appears at the end of the preset list and is applied like any preset (merged into the current settings, its other launch options replace the field when set). Stored as JSON in `~/.config/gamescope-gui/presets/`. Changed on 2026-12-13 by user decision: this replaces the earlier separate "Profiles" menu.
 
 ### Packaging
 
@@ -173,7 +173,7 @@ Implemented in code, each with a severity (info/warning) and a message shown in 
 - Presets as the main entry point, Advanced toggle hiding embedded/VR/debug/reshade/platform options.
 - Version-aware via `--help` parsing, with greyed-out unsupported flags and an "Unknown options" fallback.
 - "Other launch options" field with env/wrapper splitting and import of existing gamescope strings.
-- Named profiles stored in `~/.config/gamescope-gui/`.
+- Own presets (formerly named profiles) stored in `~/.config/gamescope-gui/presets/`.
 - Packaging order: pipx/uv + AUR first, Flatpak later.
 - Full support for gamescope 3.17+, older versions only get greyed-out flags.
 - Monitor-detected values are suggestions until a preset or the user sets them.

@@ -1,6 +1,6 @@
 import pytest
 
-from gamescope_gui.core.presets import apply_preset, load_presets
+from gamescope_gui.core.presets import Preset, apply_preset, load_presets
 from gamescope_gui.core.schema import SchemaError, load_options
 from gamescope_gui.core.state import Monitor, State
 
@@ -110,3 +110,27 @@ def test_fix_resolution_values():
         "output_width": 2560, "output_height": 1440,
         "nested_width": 2560, "nested_height": 1440, "nested_refresh": 144,
     }  # fmt: skip
+
+
+def test_apply_user_preset_merges_extras():
+    preset = Preset(
+        id="user:x",
+        name="x",
+        description="",
+        values={"fullscreen": True},
+        extra_flags={"--foo": "1"},
+        other_launch_options="mangohud %command%",
+        user=True,
+    )
+    start = State(values={"output_width": 1920}, extra_flags={"--bar": ""})
+    state, overridden = apply_preset(start, preset, None)
+    assert state.values == {"output_width": 1920, "fullscreen": True}
+    assert state.extra_flags == {"--bar": "", "--foo": "1"}
+    assert state.other_launch_options == "mangohud %command%"
+    assert overridden == []
+
+
+def test_apply_preset_keeps_other_launch_options_when_empty():
+    preset = Preset(id="p", name="p", description="", values={})
+    state, _ = apply_preset(State(other_launch_options="gamemoderun %command%"), preset, None)
+    assert state.other_launch_options == "gamemoderun %command%"

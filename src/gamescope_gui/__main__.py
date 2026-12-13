@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
+from gamescope_gui.core import user_presets
 from gamescope_gui.core.detect import SteamInstall, detect_installs, probe_gamescope
 from gamescope_gui.core.presets import load_presets
 from gamescope_gui.core.schema import load_options
@@ -32,7 +33,15 @@ def create_window(settings: QSettings | None, env: Mapping[str, str]) -> MainWin
     # Without a detected Steam, still probe the native gamescope so its flags are known.
     installs = detect_installs() or [SteamInstall.NATIVE]
     infos = [probe_gamescope(install) for install in installs]
-    return MainWindow(options, presets, infos, _primary_monitor(), env, settings)
+    return MainWindow(
+        options,
+        presets,
+        infos,
+        _primary_monitor(),
+        env,
+        settings,
+        user_presets.user_presets_dir(),
+    )
 
 
 def main() -> int:

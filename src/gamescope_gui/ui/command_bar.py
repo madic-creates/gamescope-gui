@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (
+    QCheckBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -63,7 +64,12 @@ class CommandBar(QWidget):
         self.reset_button = QPushButton("Reset")
         self.reset_button.setToolTip("Clear every option and the other launch options")
         self.reset_button.clicked.connect(self.reset_requested)
+        self.advanced_toggle = QCheckBox("Show advanced options")
+        self.advanced_toggle.setToolTip(
+            "Also show expert options: backends, embedded/session mode, VR, debugging"
+        )
         buttons = QHBoxLayout()
+        buttons.addWidget(self.advanced_toggle)
         buttons.addStretch(1)
         buttons.addWidget(self.copy_button)
         buttons.addWidget(self.reset_button)

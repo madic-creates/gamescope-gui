@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,10 @@ class Preset:
     name: str
     description: str
     values: dict[str, Any]
+    # Only user presets (saved from the form) carry these; built-in presets set options only.
+    extra_flags: dict[str, str] = field(default_factory=dict)
+    other_launch_options: str = ""
+    user: bool = False
 
 
 def _validate_value(pid: str, opt: Option, value: Any) -> None:
@@ -104,4 +108,9 @@ def apply_preset(state: State, preset: Preset, monitor: Monitor | None) -> tuple
         if oid in values and values[oid] != value:
             overridden.append(oid)
         values[oid] = value
-    return replace(state, values=values), overridden
+    extra_flags = {**state.extra_flags, **preset.extra_flags}
+    other = preset.other_launch_options or state.other_launch_options
+    return (
+        replace(state, values=values, extra_flags=extra_flags, other_launch_options=other),
+        overridden,
+    )
