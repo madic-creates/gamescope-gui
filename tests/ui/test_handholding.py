@@ -507,3 +507,19 @@ def test_explanation_lists_choices(window):
     for label in ("Auto", "Integer", "Fit", "Fill", "Stretch"):
         assert f"{label}:" in text
     assert "Same as Fit" in text
+
+
+def test_app_identity_matches_desktop_file(qapp, monkeypatch):
+    from importlib.resources import files
+
+    desktop = (files("gamescope_gui") / "data" / "gamescope-gui.desktop").read_text()
+    entries = dict(line.split("=", 1) for line in desktop.splitlines() if "=" in line)
+    calls = {}
+    monkeypatch.setattr(qapp, "setDesktopFileName", lambda name: calls.update(desktop=name))
+    monkeypatch.setattr(qapp, "setWindowIcon", lambda icon: calls.update(icon=icon))
+    monkeypatch.setattr(qapp, "setOrganizationName", lambda name: None)
+    monkeypatch.setattr(qapp, "setApplicationName", lambda name: None)
+    app_main.configure_app(qapp)
+    assert calls["desktop"] == "gamescope-gui"
+    assert entries["Icon"] == app_main.ICON_NAME
+    assert calls["icon"].name() == app_main.ICON_NAME or calls["icon"].isNull()

@@ -7,7 +7,7 @@ import sys
 from collections.abc import Mapping
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication
 
 from gamescope_gui.core import user_presets
@@ -44,10 +44,23 @@ def create_window(settings: QSettings | None, env: Mapping[str, str]) -> MainWin
     )
 
 
+APP_ID = "gamescope-gui"
+# Must match Icon= in data/gamescope-gui.desktop.
+ICON_NAME = "preferences-desktop-display"
+
+
+def configure_app(app: QGuiApplication) -> None:
+    """Names and icon. On Wayland the compositor finds the icon through the desktop file
+    named after the app id; the window icon covers X11 and running without that file."""
+    app.setOrganizationName(APP_ID)
+    app.setApplicationName(APP_ID)
+    app.setDesktopFileName(APP_ID)
+    app.setWindowIcon(QIcon.fromTheme(ICON_NAME))
+
+
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setOrganizationName("gamescope-gui")
-    app.setApplicationName("gamescope-gui")
+    configure_app(app)
     window = create_window(QSettings(), os.environ)
     window.show()
     return app.exec()
