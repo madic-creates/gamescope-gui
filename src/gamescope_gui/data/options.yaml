@@ -1,0 +1,69 @@
+- id: output_width
+  flag: --output-width
+  short: -W
+  type: int
+  label: Output width
+  summary: Width in pixels of the image gamescope sends to your screen.
+  explanation: >-
+    Gamescope renders the game at one size and then scales it to the output size.
+    This sets the output size, which is normally your monitor's native width.
+    Leave it empty to let gamescope pick the monitor's resolution itself.
+  when_to_use: >-
+    Set it when you want gamescope to output at a specific resolution, for example
+    when running inside a window or when the automatic choice is wrong.
+  category: Resolution
+  level: basic
+  min: 1
+  step: 1
+  detect_default: monitor_width
+
+- id: filter
+  flag: --filter
+  short: -F
+  type: enum
+  label: Upscale filter
+  summary: How gamescope enlarges the game image to fit the output size.
+  explanation: >-
+    When the game renders at a lower resolution than your screen, the image has to be
+    stretched. The filter decides how: smooth blending, crisp pixels, or a smarter
+    upscaler such as FSR or NIS that tries to restore sharpness.
+  when_to_use: >-
+    Pick FSR or NIS when you render below native resolution to gain performance and
+    still want a sharp picture. Pick nearest or pixel for pixel art.
+  category: Upscaling
+  level: basic
+  default: linear
+  choices:
+    - value: linear
+      label: Linear
+      description: Smooth blending between pixels. Soft but artifact free.
+    - value: nearest
+      label: Nearest
+      description: Hard pixel edges with no blending. Good for pixel art.
+    - value: fsr
+      label: FSR
+      description: AMD FidelityFX Super Resolution. Sharper upscaling on any GPU.
+    - value: nis
+      label: NIS
+      description: NVIDIA Image Scaling. Sharper upscaling on any GPU.
+    - value: pixel
+      label: Pixel
+      description: Integer-friendly scaling that keeps pixels sharp at any size.
+    - value: sgsr
+      label: SGSR
+      description: Snapdragon Game Super Resolution. Another sharp upscaler.
+
+- id: fullscreen
+  flag: --fullscreen
+  short: -f
+  type: bool
+  label: Fullscreen
+  summary: Make the gamescope window fullscreen.
+  explanation: >-
+    Gamescope normally opens as a regular window when started inside a desktop session.
+    This makes that window cover the whole screen without borders.
+  when_to_use: >-
+    Turn it on when you start the game from a desktop session and want it to fill the screen.
+  category: Window
+  level: basic
+  default: false
