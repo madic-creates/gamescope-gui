@@ -1,0 +1,65 @@
+- id: fsr
+  name: Sharper picture at lower load (FSR)
+  description: >-
+    The game renders at a smaller size and AMD FSR scales it up to your screen, so you get more FPS with a picture that still looks fairly sharp. Needs your monitor size to be detected; the game is shown fullscreen. Works with any graphics card.
+  values:
+    fullscreen: true
+    filter: fsr
+    output_width: $monitor_width
+    output_height: $monitor_height
+    nested_width: $monitor_width*0.67
+    nested_height: $monitor_height*0.67
+- id: nis
+  name: Sharper picture at lower load (NIS)
+  description: >-
+    Like the FSR preset, but uses NVIDIA Image Scaling to upscale a smaller game picture to your screen. Good if FSR looks too soft; the game is shown fullscreen. Needs your monitor size to be detected. It is a different upscaler, so you can't combine it with the FSR preset.
+  values:
+    fullscreen: true
+    filter: nis
+    output_width: $monitor_width
+    output_height: $monitor_height
+    nested_width: $monitor_width*0.77
+    nested_height: $monitor_height*0.77
+- id: integer
+  name: Crisp pixel art
+  description: >-
+    Scales the game by whole numbers only (2x, 3x, ...) with hard pixel edges, which keeps pixel-art and retro games sharp. It only has an effect when the game resolution is lower than the output, so also set a lower game resolution. Caveat: the picture may not fill the whole screen and can show black borders.
+  values:
+    scaler: integer
+    filter: pixel
+- id: limit_fps
+  name: Limit frame rate
+  description: >-
+    Tells the game its screen runs at 60 Hz, which caps the frame rate at 60 FPS when the game has vsync on (games without vsync may ignore it). Saves power and heat. Change the number (the game refresh rate field) to the cap you want, for example 30 or 90.
+  values:
+    nested_refresh: 60
+- id: fix_resolution
+  name: Fix wrong game resolution
+  description: >-
+    Forces both the game and the output to your monitor's resolution and refresh rate. Use it when a game opens at the wrong size or looks stretched. Needs your monitor size to be detected.
+  values:
+    output_width: $monitor_width
+    output_height: $monitor_height
+    nested_width: $monitor_width
+    nested_height: $monitor_height
+    nested_refresh: $monitor_refresh
+- id: hdr
+  name: Turn on HDR
+  description: >-
+    Enables HDR output for games that support HDR. Regular (SDR) games are not changed; there is a separate inverse tone mapping option if you want SDR games to look HDR. Caveat: your monitor and desktop must support HDR, otherwise the picture may look wrong or washed out.
+  values:
+    hdr_enabled: true
+- id: overlay
+  name: Performance overlay
+  description: >-
+    Shows the MangoHud overlay with FPS, temperatures and load while you play. Caveat: MangoHud (mangoapp) must be installed on your system.
+  values:
+    mangoapp: true
+- id: borderless_fullscreen
+  name: Borderless window
+  description: >-
+    A borderless window the size of your screen. Handy if you switch between the game and other programs often. Needs your monitor size to be detected.
+  values:
+    borderless: true
+    output_width: $monitor_width
+    output_height: $monitor_height
