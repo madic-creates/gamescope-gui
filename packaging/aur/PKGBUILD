@@ -1,11 +1,10 @@
-# Maintainer: OWNER <replace-with-your-email>
-# NOTE: replace OWNER in the url and source below with the real GitHub user or organisation.
+# Maintainer: madic-creates
 pkgname=gamescope-gui
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='GUI that builds gamescope launch options for Steam'
 arch=('any')
-url='https://github.com/OWNER/gamescope-gui'
+url='https://github.com/madic-creates/gamescope-gui'
 license=('MIT')
 depends=('python' 'pyside6' 'python-yaml')
 makedepends=('python-build' 'python-installer' 'python-hatchling')

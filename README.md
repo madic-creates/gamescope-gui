@@ -20,13 +20,13 @@ You need Python 3.11 or newer and, to actually use the result, gamescope.
 With [uv](https://docs.astral.sh/uv/):
 
 ```
-uv tool install git+https://github.com/OWNER/gamescope-gui
+uv tool install git+https://github.com/madic-creates/gamescope-gui
 ```
 
 With pipx:
 
 ```
-pipx install git+https://github.com/OWNER/gamescope-gui
+pipx install git+https://github.com/madic-creates/gamescope-gui
 ```
 
 On Arch Linux, use the PKGBUILD in `packaging/aur/` (an AUR package is planned):
@@ -34,8 +34,6 @@ On Arch Linux, use the PKGBUILD in `packaging/aur/` (an AUR package is planned):
 ```
 cd packaging/aur && makepkg -si
 ```
-
-Note: `OWNER` in the URLs above is a placeholder until the repository is published. Replace it with the real GitHub user or organisation.
 
 Then start it with `gamescope-gui` or from your application menu.
 
