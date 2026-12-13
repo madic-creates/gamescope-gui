@@ -434,3 +434,12 @@ def test_explanation_box_flush_with_option_groups(window, qtbot):
     b_left = box.mapTo(window, box.rect().topLeft()).x()
     b_right = box.mapTo(window, box.rect().topRight()).x()
     assert (b_left, b_right) == (g_left, g_right)
+
+
+def test_splitter_handle_draws_no_line(window, qtbot):
+    """Styles like Breeze draw a line across the handle; it stuck out past the boxes."""
+    window.resize(1100, 800)
+    qtbot.wait(10)
+    image = window.form_splitter.handle(1).grab().toImage()
+    colors = {image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}
+    assert len(colors) == 1

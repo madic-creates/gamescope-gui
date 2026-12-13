@@ -155,6 +155,10 @@ class MainWindow(QMainWindow):
         self.form_splitter.setCollapsible(0, False)
         self.form_splitter.setCollapsible(1, False)
         self.form_splitter.setSizes([600, 170])
+        # Plain gap as handle: some styles (Breeze) draw a line across the full width,
+        # which sticks out under the scroll bar next to the explanation box.
+        self.form_splitter.setHandleWidth(6)
+        self.form_splitter.setStyleSheet("QSplitter::handle { background: transparent; }")
         saved_splitter = settings.value(_SPLITTER_KEY) if settings else None
         if isinstance(saved_splitter, QByteArray):
             self.form_splitter.restoreState(saved_splitter)
