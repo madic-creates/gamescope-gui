@@ -422,3 +422,15 @@ def test_explanation_height_restored(make_window, tmp_path):
     again = make_window(settings=QSettings(path, QSettings.Format.IniFormat))
     again.resize(1000, 900)
     assert again.form_splitter.sizes() == sizes
+
+
+def test_explanation_box_flush_with_option_groups(window, qtbot):
+    window.resize(1100, 800)
+    qtbot.wait(10)
+    group = window._groups["Resolution"]
+    box = window.explanation.browser
+    g_left = group.mapTo(window, group.rect().topLeft()).x()
+    g_right = group.mapTo(window, group.rect().topRight()).x()
+    b_left = box.mapTo(window, box.rect().topLeft()).x()
+    b_right = box.mapTo(window, box.rect().topRight()).x()
+    assert (b_left, b_right) == (g_left, g_right)

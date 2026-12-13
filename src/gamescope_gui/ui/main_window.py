@@ -10,6 +10,7 @@ from typing import Any
 from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
@@ -132,6 +133,9 @@ class MainWindow(QMainWindow):
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
+        # No frame: the option groups and the explanation box below share one left and right edge.
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.viewport().installEventFilter(self)
         self._scroll.setWidget(self._build_form())
         self.side_panel.set_categories(self._groups)
 
@@ -179,6 +183,7 @@ class MainWindow(QMainWindow):
     def _build_form(self) -> QWidget:
         form = QWidget()
         layout = QVBoxLayout(form)
+        layout.setContentsMargins(0, 0, 0, 0)
         for category in CATEGORIES:
             members = [o for o in self._options if o.category == category]
             if not members:
@@ -432,6 +437,8 @@ class MainWindow(QMainWindow):
         self.command_bar.set_import_available(parts.gamescope_args is not None)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._scroll.viewport() and event.type() == QEvent.Type.Resize:
+            self._align_explanation()
         if event.type() in (QEvent.Type.Enter, QEvent.Type.FocusIn):
             node: QObject | None = watched
             while node is not None and not isinstance(node, OptionWidget):
@@ -439,6 +446,12 @@ class MainWindow(QMainWindow):
             if node is not None:
                 self.explanation.show_option(node.option)
         return super().eventFilter(watched, event)
+
+    def _align_explanation(self) -> None:
+        """Keep the explanation box under the option groups, not under the scroll bar."""
+        viewport = self._scroll.viewport().geometry()
+        right = self._scroll.width() - viewport.right() - 1
+        self.explanation.layout().setContentsMargins(viewport.left(), 0, right, 0)
 
     # Persistence.
     def _saved_state(self) -> State | None:
