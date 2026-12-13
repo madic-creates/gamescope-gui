@@ -550,7 +550,7 @@
       Built for Steam's dedicated gamescope session; on a normal desktop the results
       vary, so turn it off again if windows or focus behave strangely.
 
-# ------------------------------------------------------------- Basic, system
+# ------------------------------------------------------------- Advanced, system
 
 - id: expose_wayland
   flag: --expose-wayland
@@ -566,7 +566,7 @@
     Turn it on for a native Wayland game or app that refuses to start or show up inside
     gamescope. Most Windows games through Proton do not need it.
   category: Advanced
-  level: basic
+  level: advanced
   default: false
   warnings:
     - Programs may switch to their Wayland mode and behave differently than under X11.
@@ -585,7 +585,7 @@
     Leave it on auto unless gamescope fails to open, or you want a specific mode such
     as the SDL window on a Wayland desktop or the SteamVR overlay.
   category: Advanced
-  level: basic
+  level: advanced
   default: auto
   choices:
     - value: auto
@@ -625,7 +625,7 @@
     Try it if you see stutter while background tasks run and gamescope has been granted
     the CAP_SYS_NICE capability.
   category: Advanced
-  level: basic
+  level: advanced
   default: false
   warnings:
     - >-

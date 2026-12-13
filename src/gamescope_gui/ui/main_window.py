@@ -27,6 +27,7 @@ from gamescope_gui.core import profiles
 from gamescope_gui.core.checks import RECOMMENDED_VERSION, CheckContext, Issue, run_checks
 from gamescope_gui.core.command import (
     build_command,
+    coerce_value,
     import_gamescope_args,
     is_flag_available,
     is_valid_value,
@@ -217,6 +218,10 @@ class MainWindow(QMainWindow):
         return State.from_dict(self._state.to_dict())
 
     def set_state(self, state: State) -> None:
+        state = State.from_dict(state.to_dict())
+        for option_id, value in state.values.items():
+            if option_id in self._widgets:
+                state.values[option_id] = coerce_value(self._widgets[option_id].option, value)
         self._state = State.from_dict(state.to_dict())
         for option_id, widget in self._widgets.items():
             value = state.values.get(option_id)
@@ -290,7 +295,9 @@ class MainWindow(QMainWindow):
         self._info = selected if selected is not None and selected.available else None
         self._flags = self._info.flags if self._info else None
         version = self._info.version if self._info else None
-        self._context = CheckContext(self._monitor, self._inside_gamescope, version)
+        self._context = CheckContext(
+            self._monitor, self._inside_gamescope, version, available_flags=self._flags
+        )
         for widget in self._widgets.values():
             available = self._flags is None or widget.option.flag in self._flags
             reason = "Not available in your gamescope version"
@@ -320,6 +327,11 @@ class MainWindow(QMainWindow):
                     )
                 else:
                     lines.append(selected.hint)
+        elif self._flags is None:
+            lines.append(
+                "Could not read your gamescope's version and options; showing all options "
+                f"for gamescope {_version_text(RECOMMENDED_VERSION)}."
+            )
         lines.extend(issue.message for issue in self._context_issues)
         self.banner.setText("\n".join(lines))
         self.banner.setVisible(bool(lines))

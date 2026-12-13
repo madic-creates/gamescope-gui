@@ -300,3 +300,53 @@ def test_startup_path(qtbot, monkeypatch):
     win = app_main.create_window(settings=None, env={})
     qtbot.addWidget(win)
     assert win.side_panel.presets.count() > 0
+
+
+def test_banner_when_probe_unreadable(make_window):
+    unreadable = GamescopeInfo(SteamInstall.NATIVE, True, None, None, None)
+    win = make_window([unreadable])
+    assert win.banner.isVisible()
+    assert (
+        "Could not read your gamescope's version and options; showing all options for "
+        "gamescope 3.17.0."
+    ) in win.banner.text()
+
+
+def test_import_without_separator(qtbot, window):
+    import_text(qtbot, window, "gamescope -W 1920 -H 1080 -f %command% -novid")
+    state = window.state()
+    assert state.values == {"output_width": 1920, "output_height": 1080, "fullscreen": True}
+    assert state.extra_flags == {}
+    assert window.command_bar.other_launch_options.text() == "%command% -novid"
+    assert window.command_text() == "gamescope -W 1920 -H 1080 -f -- %command% -novid"
+
+
+def test_import_unconvertible_value_marked_not_duplicated(qtbot, window):
+    import_text(qtbot, window, "gamescope -r 59.94 -- %command%")
+    assert window.state().extra_flags == {}
+    assert window.state().values == {"nested_refresh": "59.94"}
+    marker = window.option_widget("nested_refresh").issue_marker
+    assert marker.isVisible() and "59.94" in marker.toolTip()
+    assert window.command_text() == "gamescope -- %command%"
+    window.option_widget("nested_refresh").set_value(60)
+    assert window.command_text() == "gamescope -r 60 -- %command%"
+
+
+def test_profile_integral_float_coerced(window):
+    window.set_state(State(values={"output_width": 1920.0}))
+    assert window.option_widget("output_width").value() == 1920
+    assert window.command_text() == "gamescope -W 1920 -- %command%"
+
+
+def test_checks_skip_unavailable_options(make_window):
+    flags = {k: v for k, v in parse_help(FIXTURE).items() if v.long != "--hdr-enabled"}
+    win = make_window([make_info(flags=flags)])
+    win.set_state(State(values={"hdr_enabled": True}))
+    assert not any("WSI" in i.message for i in win.issues())
+
+
+def test_system_options_hidden_for_beginners(window):
+    window.show_advanced(False)
+    for option_id in ("expose_wayland", "backend", "rt"):
+        assert window.option_widget(option_id).isHidden(), option_id
+    assert not window._groups["Advanced"].isVisible()

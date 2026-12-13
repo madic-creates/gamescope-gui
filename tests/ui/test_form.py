@@ -39,7 +39,7 @@ def window(qtbot, options):
 
 def test_form_has_basic_only(window):
     assert window.option_widget("output_width").isVisible()
-    assert window.option_widget("expose_wayland").isVisible()  # basic level in Advanced
+    assert not window.option_widget("expose_wayland").isVisible()  # advanced (system)
     assert not window.option_widget("max_scale").isVisible()
     window.show_advanced(True)
     assert window.option_widget("max_scale").isVisible()
@@ -171,3 +171,11 @@ def test_set_label_is_bold(qtbot, options):
     assert not widget.label.font().bold()
     widget.set_value(True)
     assert widget.label.font().bold()
+
+
+@pytest.mark.parametrize(("option_id", "value"), [("sdr_gamut_wideness", 0.125)])
+def test_float_values_round_trip(qtbot, options, option_id, value):
+    widget = make_option_widget(next(o for o in options if o.id == option_id))
+    qtbot.addWidget(widget)
+    widget.set_value(value)
+    assert widget.value() == value

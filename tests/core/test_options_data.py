@@ -32,11 +32,8 @@ BASIC_IDS = [
     "hdr_itm_target_nits",
     "mangoapp",
     "adaptive_sync",
-    "expose_wayland",
     "force_windows_fullscreen",
-    "backend",
     "steam",
-    "rt",
 ]
 
 

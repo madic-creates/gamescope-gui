@@ -149,14 +149,15 @@ class BoolOptionWidget(OptionWidget):
 
 
 def _decimals(option: Option) -> int:
-    places = 1
+    """At least 4 places, so values from a profile or an import (e.g. 0.125) survive."""
+    places = 4
     for number in (option.step, option.min, option.max):
         if number is None:
             continue
         text = repr(float(number)).rstrip("0")
         if "." in text:
             places = max(places, len(text.split(".")[1]))
-    return min(places, 4)
+    return min(places, 6)
 
 
 class _NullableSpinMixin:
