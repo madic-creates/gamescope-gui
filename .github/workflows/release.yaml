@@ -23,13 +23,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check that the tag matches pyproject.toml and is on main
+      - name: Check that the tag is on main
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
-            exit 1
-          fi
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::Tag $GITHUB_REF_NAME does not point to a commit on main"
             exit 1
@@ -56,6 +51,13 @@ jobs:
         with:
           name: dist
           path: dist/
+
+      - name: Check that the built version matches the tag
+        run: |
+          if ! ls dist/gamescope_gui-"${GITHUB_REF_NAME#v}"-*.whl; then
+            echo "::error::No wheel for $GITHUB_REF_NAME, found: $(ls dist)"
+            exit 1
+          fi
 
       - name: Generate changelog
         run: |

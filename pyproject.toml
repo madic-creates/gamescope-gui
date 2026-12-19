@@ -1,6 +1,6 @@
 [project]
 name = "gamescope-gui"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Build gamescope Steam launch options with a GUI"
 readme = "README.md"
 license = { text = "MIT" }
@@ -14,8 +14,12 @@ dependencies = [
 gamescope-gui = "gamescope_gui.__main__:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+
+# The version comes from the latest git tag (v0.2.0 -> 0.2.0), see .github/workflows/release.yaml.
+[tool.hatch.version]
+source = "vcs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/gamescope_gui"]
