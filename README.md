@@ -30,10 +30,10 @@ With pipx:
 pipx install git+https://github.com/madic-creates/gamescope-gui
 ```
 
-On Arch Linux, use the PKGBUILD in `packaging/aur/`. It builds the package `gamescope-gui-git` from the latest `main` branch (an AUR package is planned):
+On Arch Linux, install [gamescope-gui-git](https://aur.archlinux.org/packages/gamescope-gui-git) from the AUR, for example with `paru` (or any other AUR helper). It builds the latest `main` branch:
 
 ```
-cd packaging/aur && makepkg -si
+paru -S gamescope-gui-git
 ```
 
 Then start it with `gamescope-gui` or from your application menu.
