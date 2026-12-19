@@ -86,11 +86,18 @@ def load_presets(options: list[Option], path: Path | None = None) -> list[Preset
     return presets
 
 
+def _hook(value: Any) -> re.Match[str] | None:
+    """Monitor hook match, or None for a literal value.
+
+    Built-in presets are validated at load time, but user presets store what was typed,
+    so a path such as "$HOME/cursor.png" must stay a plain value."""
+    return _HOOK.match(value) if isinstance(value, str) else None
+
+
 def _resolve(value: Any, monitor: Monitor) -> Any:
-    if not (isinstance(value, str) and value.startswith("$")):
+    m = _hook(value)
+    if m is None:
         return value
-    m = _HOOK.match(value)
-    assert m is not None  # validated at load time
     base = getattr(monitor, m.group(1).removeprefix("monitor_"))
     if m.group(2) is None:
         return base
@@ -102,7 +109,7 @@ def apply_preset(state: State, preset: Preset, monitor: Monitor | None) -> tuple
     values = dict(state.values)
     overridden: list[str] = []
     for oid, raw in preset.values.items():
-        if isinstance(raw, str) and raw.startswith("$") and monitor is None:
+        if monitor is None and _hook(raw) is not None:
             continue
         value = _resolve(raw, monitor) if monitor is not None else raw
         if oid in values and values[oid] != value:

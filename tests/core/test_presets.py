@@ -146,3 +146,11 @@ def test_wide_bars_preset(monitor, game):
     assert (v["output_width"], v["output_height"]) == monitor
     assert (v["nested_width"], v["nested_height"]) == game
     assert v["scaler"] == "fit" and v["fullscreen"] is True
+
+
+@pytest.mark.parametrize("monitor", [MON, None])
+def test_user_preset_dollar_path_is_literal(monitor):
+    # A saved path such as "$HOME/cursor.png" is not a monitor hook: keep it as typed.
+    preset = Preset("user:x", "x", "", {"cursor": "$HOME/cursor.png"}, user=True)
+    state, _ = apply_preset(State(), preset, monitor)
+    assert state.values["cursor"] == "$HOME/cursor.png"
