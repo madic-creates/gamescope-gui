@@ -30,11 +30,13 @@ With pipx:
 pipx install git+https://github.com/madic-creates/gamescope-gui
 ```
 
-On Arch Linux, install [gamescope-gui-git](https://aur.archlinux.org/packages/gamescope-gui-git) from the AUR, for example with `paru` (or any other AUR helper). It builds the latest `main` branch:
+On Arch Linux, install [gamescope-gui](https://aur.archlinux.org/packages/gamescope-gui) from the AUR, for example with `paru` (or any other AUR helper):
 
 ```
-paru -S gamescope-gui-git
+paru -S gamescope-gui
 ```
+
+If you want the newest changes before they are released, install [gamescope-gui-git](https://aur.archlinux.org/packages/gamescope-gui-git) instead. It builds the latest `main` branch.
 
 Then start it with `gamescope-gui` or from your application menu.
 
