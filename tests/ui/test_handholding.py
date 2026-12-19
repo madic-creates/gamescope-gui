@@ -225,6 +225,15 @@ def test_set_state_keeps_invalid_values(window):
     assert "removed-choice" in marker.toolTip()
 
 
+def test_invalid_size_value_does_not_break_refresh(qtbot, window):
+    """An imported size that is not a number is kept as invalid, not turned into a crash."""
+    window.command_bar.other_launch_options.setText("gamescope -w abc -h 720 -- %command%")
+    qtbot.mouseClick(window.command_bar.import_button, Qt.MouseButton.LeftButton)
+    assert window.state().values["nested_width"] == "abc"
+    assert window.option_widget("nested_width").issue_marker.isVisible()
+    assert window.command_text() == "gamescope -h 720 -- %command%"
+
+
 def test_import_plain(qtbot, window):
     window.command_bar.other_launch_options.setText("gamescope -W 1920 -- %command%")
     qtbot.mouseClick(window.command_bar.import_button, Qt.MouseButton.LeftButton)

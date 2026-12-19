@@ -419,8 +419,13 @@ class MainWindow(QMainWindow):
     def _update_resolution_helper(self) -> None:
         values = self._state.values
 
+        def valid(option_id: str) -> Any | None:
+            # Invalid values (e.g. imported text) stay in the state but are never emitted.
+            value = values.get(option_id)
+            return value if is_valid_value(self._widgets[option_id].option, value) else None
+
         def size(prefix: str) -> tuple[int, int] | None:
-            w, h = values.get(f"{prefix}_width"), values.get(f"{prefix}_height")
+            w, h = valid(f"{prefix}_width"), valid(f"{prefix}_height")
             return (int(w), int(h)) if w is not None and h is not None else None
 
         output = size("output")
