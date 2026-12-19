@@ -5,7 +5,21 @@ on:
   push:
     # renovate/** too: Renovate merges its branches itself once these checks pass.
     branches: [main, "renovate/**"]
+    # Only files that affect the checks below. Every file Renovate updates must be
+    # listed (uv.lock, .python-version, .pre-commit-config.yaml, workflows): a
+    # renovate/* branch without a CI run never turns green and is never automerged.
+    paths: &paths
+      - "src/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - ".pre-commit-config.yaml"
+      - "packaging/aur/**"
+      - ".github/workflows/**"
+      - "**/*.md"
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
