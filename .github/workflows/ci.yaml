@@ -20,6 +20,8 @@ on:
       - "**/*.md"
   pull_request:
     paths: *paths
+  # Called by release.yaml, which publishes the dist artifact of the build job.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
