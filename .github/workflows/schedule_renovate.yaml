@@ -89,13 +89,19 @@ jobs:
           # https://docs.github.com/en/enterprise-cloud@latest/actions/writing-workflows/workflow-syntax-for-github-actions#onworkflow_dispatchinputs
           RENOVATE_DRY_RUN: ${{ github.event.inputs.dryRun || 'false' }}
           RENOVATE_REPOSITORY_CACHE: ${{ github.event.inputs.repoCache || 'enabled' }}
+      # Dry runs only log "Would save repository cache" and leave no cache to upload.
       - name: Compress renovate cache
+        id: compress
         run: |
-          ls $cache_dir
+          if [ ! -d "$cache_dir" ]; then
+            echo "No cache written."
+            exit 0
+          fi
           tar -czvf $cache_archive -C $cache_dir .
+          echo "archive=true" >> "$GITHUB_OUTPUT"
       - name: Upload renovate cache
         uses: actions/upload-artifact@v7
-        if: github.event.inputs.repoCache != 'disabled'
+        if: github.event.inputs.repoCache != 'disabled' && steps.compress.outputs.archive == 'true'
         with:
           name: ${{ env.cache_key }}
           path: ${{ env.cache_archive }}
