@@ -1,0 +1,82 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // Self-hosted: runs from .github/workflows/schedule_renovate.yaml with RENOVATE_TOKEN.
+  onboarding: false,
+  requireConfig: 'ignored',
+  extends: [
+    'config:recommended',
+    // Tracks `# renovate: datasource=... depName=...` annotated *_VERSION
+    // variables in workflow files (RENOVATE_VERSION).
+    'customManagers:githubActionsVersions',
+  ],
+  labels: [
+    'dependencies',
+  ],
+  // OSV adds advisories for the PyPI packages in uv.lock. Security updates
+  // bypass minimumReleaseAge and are created immediately.
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: {
+    addLabels: [
+      'security',
+    ],
+  },
+  assignees: [
+    'madic-creates',
+  ],
+  repositories: [
+    'madic-creates/gamescope-gui',
+  ],
+  gitAuthor: 'Renovate Bot <bot@renovateapp.com>',
+  platform: 'github',
+  // Unlike k3s-git-ops, updates only merge when the CI workflow passed on the
+  // renovate/* branch (tests, pre-commit, wheel build, makepkg).
+  automerge: true,
+  automergeType: 'branch',
+  ignoreTests: false,
+  major: {
+    automerge: false,
+    addLabels: [
+      'major-update',
+    ],
+  },
+  'pre-commit': {
+    enabled: true,
+  },
+  // Weekly refresh of uv.lock (transitive dependencies included).
+  lockFileMaintenance: {
+    enabled: true,
+    automerge: true,
+  },
+  packageRules: [
+    {
+      // pyproject.toml keeps its minimum versions: the AUR package builds against
+      // Arch's own pyside6 and python-yaml, so raising the floor could break it
+      // whenever Arch lags behind PyPI. Only uv.lock moves.
+      matchManagers: [
+        'pep621',
+      ],
+      rangeStrategy: 'update-lockfile',
+    },
+    {
+      // PySide6 and its shiboken6/Addons/Essentials wheels release together.
+      matchPackageNames: [
+        'pyside6',
+        'pyside6-*',
+        'shiboken6',
+      ],
+      groupName: 'PySide6',
+    },
+    {
+      // Development Python version (.python-version) only via PR: a new Python
+      // can lack PySide6 wheels for a while.
+      matchManagers: [
+        'pyenv',
+      ],
+      automerge: false,
+    },
+  ],
+  minimumReleaseAge: '5 days',
+  // Apply the age check only when the datasource provides a release timestamp.
+  minimumReleaseAgeBehaviour: 'timestamp-optional',
+  internalChecksFilter: 'strict',
+}
