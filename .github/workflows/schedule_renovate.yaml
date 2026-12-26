@@ -35,7 +35,7 @@ on:
 env:
   # Same version as in renovate-config-validate.yaml.
   # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
-  RENOVATE_VERSION: 45.44.5
+  RENOVATE_VERSION: 45.55.0
   cache_archive: renovate_cache.tar.gz
   cache_dir: /tmp/renovate/cache/renovate/repository
   cache_key: renovate-cache
